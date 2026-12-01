@@ -183,9 +183,9 @@ std::vector<bool> hdt::papyrus::impl::LockTranslationImpl(RE::Actor* actor, std:
 
 					result[i] = true;
 
-					// Per-axis translation lock (Bullet linear factor + velocity zeroing); see
-					// hdtBoneTranslationLock.h for the exact semantics and why it's reversible.
-					applyTranslationLock(bone->m_rig, lockX, lockY, lockZ);
+					// Per-axis translation lock (Bullet linear factor + the bone's record that SkyrimBone::readTransform
+					// drives every frame); see hdtBoneTranslationLock.h for the exact semantics and why it's reversible.
+					applyTranslationLock(bone->m_rig, bone->m_translationLock, { lockX, lockY, lockZ });
 				};
 
 				// Lock every instance of the named bone across the actor's worn armors and head parts,
