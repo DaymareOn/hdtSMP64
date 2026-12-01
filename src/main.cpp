@@ -688,6 +688,8 @@ void MessageHandler(SKSE::MessagingInterface::Message* a_msg)
 		break;
 	case SKSE::MessagingInterface::kNewGame:
 		{
+			// Forget the deletions noted in the game being left, then note those of the new game.
+			hdt::Override::OverrideManager::GetSingleton()->setDeleteEventsHandled(false);
 			hdt::Override::OverrideManager::GetSingleton()->setDeleteEventsHandled(true);
 			auto guard = hdt::ActorManager::instance()->lockGuard();
 			hdt::Override::OverrideManager::GetSingleton()->clearState();
