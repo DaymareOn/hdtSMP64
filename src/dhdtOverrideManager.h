@@ -1,7 +1,10 @@
 #pragma once
 
 #include "DynamicHDT.h"
+#include "dhdtTranslationLockRegistry.h"
 #include <hdtSerialization.h>
+
+#include <atomic>
 
 extern bool g_hasPapyrusExtension;
 
@@ -11,7 +14,9 @@ namespace hdt
 	{
 
 		//The formID of the armoraddon in ArmorAttachEvent cannot be acquired, which makes it impossible to check override by the formID upon attaching armoraddon.
-		class OverrideManager : public Serializer<void>
+		class OverrideManager :
+			public Serializer<void>,
+			public RE::BSTEventSink<RE::TESFormDeleteEvent>
 		{
 		public:
 			~OverrideManager() {};
@@ -44,9 +49,25 @@ namespace hdt
 
 			std::string checkOverride(uint32_t actor_formID, std::string old_file_path);
 
+			/// The translation locks scripts asked for with LockTranslation, kept until they unlock them. Use it under the
+			/// ActorManager mutex.
+			dhdt::TranslationLockRegistry& translationLocks() { return m_translationLocks; }
+
+			/// Whether a deleted actor loses its translation locks (ProcessEvent). Switched off from kPreLoadGame to
+			/// kPostLoadGame: the game may delete the previous session's temporary actors while it loads, and their form
+			/// IDs can be the ones the loaded save's locks belong to.
+			void setDeleteEventsHandled(bool handled) { m_handleDeleteEvents = handled; }
+
+			/// A deleted actor loses its translation locks: the game reuses the form ID of a deleted temporary actor, and
+			/// its lock would otherwise pin a bone of the next actor to get that ID. Takes the ActorManager mutex.
+			RE::BSEventNotifyControl ProcessEvent(const RE::TESFormDeleteEvent* a_event,
+				RE::BSTEventSource<RE::TESFormDeleteEvent>* a_source) override;
+
 		protected:
 			OverrideManager() = default;
 			std::unordered_map<uint32_t, std::unordered_map<std::string, std::string>> m_ActorPhysicsFileSwapList;
+			dhdt::TranslationLockRegistry m_translationLocks;
+			std::atomic_bool m_handleDeleteEvents = true;
 		};
 	}
 }
