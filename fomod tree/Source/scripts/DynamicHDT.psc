@@ -32,7 +32,9 @@ Bool[] Function TogglePhysics(Actor actor, String[] boneNames, Bool on) native g
 ;PARAM:
 ;   actor       the actor whose physics bones to lock.
 ;   boneNames   array of bone name strings (e.g. "NPC L Breast", "HDT Belly"): the names the bones carry in the
-;               physics XML, after its rename map. Case does not matter. A name that is empty, longer than 256
+;               physics XML, after its rename map. Case does not matter. A bone that only the item's mesh brings
+;               (a skirt or hair bone the skeleton lacks) is named as in the XML too, without the
+;               "hdtSSEPhysics_AutoRename_..." prefix FSMP gives it in game. A name that is empty, longer than 256
 ;               bytes or holds a control character is refused (false, and a line in hdtsmp64.log).
 ;   lockX/lockY/lockZ   which world axes to lock. On a locked axis the bone's node (the point its mesh follows)
 ;                       stays where the skeleton puts it, which is where the bone would be without physics: it

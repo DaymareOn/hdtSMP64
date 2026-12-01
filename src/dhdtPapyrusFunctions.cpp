@@ -177,6 +177,13 @@ std::vector<bool> hdt::papyrus::impl::LockTranslationImpl(RE::Actor* actor, std:
 				i, actor->formID, name.size(), dhdt::kMaxBoneNameLength);
 	}
 
+	// The name each request is kept under, which every bone of that name matches, renamed by FSMP or not.
+	std::vector<std::string> keys(boneNames.size());
+	for (size_t i = 0; i < boneNames.size(); ++i) {
+		if (accepted[i])
+			keys[i] = dhdt::lockKey(boneNames[i].c_str());
+	}
+
 	auto simLock = hdt::SkyrimPhysicsWorld::get()->lockSimulation();
 
 	// Every skeleton of the actor, not only the first: the player's first-person skeleton, or a skeleton about to be
@@ -186,34 +193,27 @@ std::vector<bool> hdt::papyrus::impl::LockTranslationImpl(RE::Actor* actor, std:
 			continue;
 		}
 
-		for (size_t i = 0; i < boneNames.size(); ++i) {
-			if (!accepted[i])
-				continue;
+		// The bodies take the recorded locks the same way a rebuild gives them, so a call and a rebuild cannot differ.
+		skeleton.reapplyTranslationLocks();
 
-			auto processBone = [&](SkinnedMeshBone* bone) {
+		auto markCarried = [&](SkyrimSystem& system) {
+			for (const auto& bone : system.getBones()) {
 				if (!bone)
-					return;
-
-				result[i] = true;
-
-				// Per-axis translation lock (Bullet linear factor + the bone's record that SkyrimBone::readTransform
-				// drives every frame); see hdtBoneTranslationLock.h for the exact semantics and why it's reversible.
-				applyTranslationLock(bone->m_rig, bone->m_translationLock, axes);
-			};
-
-			// Lock every instance of the named bone across the actor's worn armors and head parts,
-			// mirroring how TogglePhysics fans out over the same systems.
-			for (auto& armor : skeleton.getArmors()) {
-				if (armor.m_physics) {
-					processBone(armor.m_physics->findBone(boneNames[i]));
+					continue;
+				const std::string key = dhdt::lockKey(bone->m_name.c_str());
+				for (size_t i = 0; i < boneNames.size(); ++i) {
+					if (accepted[i] && keys[i] == key)
+						result[i] = true;
 				}
 			}
-
-			for (auto& headPart : skeleton.head.headParts) {
-				if (headPart.m_physics) {
-					processBone(headPart.m_physics->findBone(boneNames[i]));
-				}
-			}
+		};
+		for (auto& armor : skeleton.getArmors()) {
+			if (armor.m_physics)
+				markCarried(*armor.m_physics);
+		}
+		for (auto& headPart : skeleton.head.headParts) {
+			if (headPart.m_physics)
+				markCarried(*headPart.m_physics);
 		}
 	}
 

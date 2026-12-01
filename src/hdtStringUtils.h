@@ -53,6 +53,23 @@ namespace hdt
 		return s;
 	}
 
+	// What FSMP puts before the name of a bone that an item's mesh brings and the skeleton lacks, so that two items' bones
+	// of one name stay apart: "hdtSSEPhysics_AutoRename_<Armor|Head>_<8 hex digits> <name>". The number is the item's
+	// place in the actor's list of worn items, so it can change when the actor puts its items on in another order.
+	inline constexpr std::string_view kPhysicsAutoRenamePrefix = "hdtSSEPhysics_AutoRename_";
+
+	// `name` without a leading kPhysicsAutoRenamePrefix (any case) and the text up to the first space after it, which
+	// is the name the bone has in the physics XML; any other name is returned unchanged.
+	inline std::string_view StripPhysicsAutoRenamePrefix(std::string_view name)
+	{
+		const auto prefixLength = kPhysicsAutoRenamePrefix.size();
+		if (name.size() < prefixLength ||
+			ToLowerAscii(std::string(name.substr(0, prefixLength))) != ToLowerAscii(std::string(kPhysicsAutoRenamePrefix)))
+			return name;
+		const auto space = name.find(' ', prefixLength);
+		return space == std::string_view::npos ? name : name.substr(space + 1);
+	}
+
 	// Build a sorted, comma-separated string from a set of strings.
 	inline std::string JoinSortedSet(const std::unordered_set<std::string>& values)
 	{
