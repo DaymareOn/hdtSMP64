@@ -323,12 +323,12 @@ namespace hdt
 
 	std::string ActorManager::armorPrefix(ActorManager::IDType id)
 	{
-		return fmt::format("hdtSSEPhysics_AutoRename_Armor_{:08X} ", id);
+		return fmt::format("{}Armor_{:08X} ", kPhysicsAutoRenamePrefix, id);
 	}
 
 	std::string ActorManager::headPrefix(ActorManager::IDType id)
 	{
-		return fmt::format("hdtSSEPhysics_AutoRename_Head_{:08X} ", id);
+		return fmt::format("{}Head_{:08X} ", kPhysicsAutoRenamePrefix, id);
 	}
 
 	void ActorManager::fixArmorNameMaps()
