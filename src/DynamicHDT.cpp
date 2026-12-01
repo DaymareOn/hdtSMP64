@@ -1,6 +1,7 @@
 #include "DynamicHDT.h"
 #include "hdtSkinnedMesh/hdtSkinnedMeshSystem.h"
 #include "hdtSkyrimSystem.h"
+#include "hdtStringUtils.h"
 
 uint32_t hdt::util::splitArmorAddonFormID(std::string nodeName)
 {
@@ -20,16 +21,7 @@ std::string hdt::util::UInt32toString(uint32_t formID)
 
 std::string _deprefix(std::string_view str_with_prefix)
 {
-	std::string str_no_prefix{ str_with_prefix };
-	std::string_view autoRenameSubstr = "hdtSSEPhysics_AutoRename_"sv;
-
-	// follows case-insensitivity semantics of BSFixedString
-	if (str_with_prefix.size() >= autoRenameSubstr.size() &&
-		_memicmp(str_with_prefix.data(), autoRenameSubstr.data(), autoRenameSubstr.size()) == 0) {
-		str_no_prefix = str_with_prefix.substr(str_with_prefix.find(' ') + 1);
-	}
-
-	return str_no_prefix;
+	return std::string(hdt::StripPhysicsAutoRenamePrefix(str_with_prefix));
 }
 
 bool _match_name(const RE::BSFixedString& a, const RE::BSFixedString& b)

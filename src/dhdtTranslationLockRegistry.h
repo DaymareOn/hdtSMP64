@@ -33,16 +33,25 @@ namespace hdt::dhdt
 		return true;
 	}
 
-	/// Per actor form ID, per bone name, the axes a script locked. Bone names compare without case, as the engine's
-	/// names do; they are stored lower-case. Only locks with at least one axis are kept: setting no axis removes the
-	/// lock. Not thread-safe: OverrideManager owns it and every access holds the ActorManager mutex.
+	/// The name a lock on `boneName` is kept under: lower-case, as the engine compares names without case, and without
+	/// the prefix FSMP's rename puts before a bone only an item's mesh brings (StripPhysicsAutoRenamePrefix). That
+	/// prefix holds the item's place among the actor's worn items, which changes when the items are put on in another
+	/// order, while the lock must stay.
+	inline std::string lockKey(std::string_view boneName)
+	{
+		return ToLowerAscii(std::string(StripPhysicsAutoRenamePrefix(boneName)));
+	}
+
+	/// Per actor form ID, per bone name, the axes a script locked. Bone names compare by lockKey and are stored as it
+	/// gives them. Only locks with at least one axis are kept: setting no axis removes the lock. Not thread-safe:
+	/// OverrideManager owns it and every access holds the ActorManager mutex.
 	class TranslationLockRegistry
 	{
 	public:
 		/// Records the lock `axes` on (actor, bone), replacing any earlier one; no axis removes it.
 		void set(uint32_t actorFormID, std::string_view boneName, TranslationLockAxes axes)
 		{
-			const std::string key = ToLowerAscii(std::string(boneName));
+			const std::string key = lockKey(boneName);
 			if (axes.any()) {
 				m_locks[actorFormID][key] = axes;
 				return;
@@ -62,7 +71,7 @@ namespace hdt::dhdt
 			const auto actor = m_locks.find(actorFormID);
 			if (actor == m_locks.end())
 				return std::nullopt;
-			const auto bone = actor->second.find(ToLowerAscii(std::string(boneName)));
+			const auto bone = actor->second.find(lockKey(boneName));
 			if (bone == actor->second.end())
 				return std::nullopt;
 			return bone->second;

@@ -51,6 +51,42 @@ TEST_CASE("bone names match without case, as the engine's names do")
 	CHECK(registry.empty());
 }
 
+TEST_CASE("a bone only an item's mesh brings matches by its XML name, whatever number FSMP's rename gives it")
+{
+	// FSMP renames such a bone "hdtSSEPhysics_AutoRename_<Armor|Head>_<number> <XML name>", where the number is the
+	// item's place among the actor's worn items: putting the items on in another order changes it, so the lock must
+	// not depend on that number.
+	hdt::dhdt::TranslationLockRegistry registry;
+	registry.set(kPlayer, "Ash_B1 3", { true, true, false });
+	CHECK(registry.find(kPlayer, "hdtSSEPhysics_AutoRename_Armor_00000005 Ash_B1 3") == Axes{ true, true, false });
+	CHECK(registry.find(kPlayer, "HDTSSEPHYSICS_AUTORENAME_ARMOR_0000000A ash_b1 3") == Axes{ true, true, false });
+	CHECK(registry.find(kPlayer, "hdtSSEPhysics_AutoRename_Head_00000002 Ash_B1 3") == Axes{ true, true, false });
+	CHECK_FALSE(registry.find(kPlayer, "hdtSSEPhysics_AutoRename_Armor_00000005 Ash_B1 4").has_value());
+
+	// A script that passes the renamed name locks the same bone, stored under its XML name.
+	registry.set(kSpawnedNpc, "hdtSSEPhysics_AutoRename_Head_00000002 Kikyo Back 4", { true, false, false });
+	CHECK(registry.find(kSpawnedNpc, "Kikyo Back 4") == Axes{ true, false, false });
+	CHECK(registry.find(kSpawnedNpc, "hdtSSEPhysics_AutoRename_Head_00000003 Kikyo Back 4") == Axes{ true, false, false });
+	CHECK(contents(registry) == std::vector<std::tuple<uint32_t, std::string, Axes>>{
+									{ kPlayer, "ash_b1 3", { true, true, false } },
+									{ kSpawnedNpc, "kikyo back 4", { true, false, false } },
+								});
+
+	registry.set(kPlayer, "hdtSSEPhysics_AutoRename_Armor_00000009 Ash_B1 3", {});
+	CHECK_FALSE(registry.find(kPlayer, "Ash_B1 3").has_value());
+}
+
+TEST_CASE("only a leading rename prefix is taken off a bone name")
+{
+	CHECK(hdt::StripPhysicsAutoRenamePrefix("hdtSSEPhysics_AutoRename_Armor_00000005 Ash_B1 3") == "Ash_B1 3");
+	CHECK(hdt::StripPhysicsAutoRenamePrefix("hdtsmp hdtSSEPhysics_AutoRename_Armor_00000005 Ash") ==
+		  "hdtsmp hdtSSEPhysics_AutoRename_Armor_00000005 Ash");
+	CHECK(hdt::StripPhysicsAutoRenamePrefix("NPC L Breast") == "NPC L Breast");
+	CHECK(hdt::StripPhysicsAutoRenamePrefix("hdtSSEPhysics_AutoRename_NoSpace") == "hdtSSEPhysics_AutoRename_NoSpace");
+	CHECK(hdt::StripPhysicsAutoRenamePrefix("hdtSSEPhysics_AutoRen") == "hdtSSEPhysics_AutoRen");
+	CHECK(hdt::StripPhysicsAutoRenamePrefix("") == "");
+}
+
 TEST_CASE("a new lock on the same bone replaces the axes, and two actors keep their own locks")
 {
 	hdt::dhdt::TranslationLockRegistry registry;
