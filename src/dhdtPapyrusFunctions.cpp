@@ -155,14 +155,33 @@ std::vector<bool> hdt::papyrus::LockTranslation(RE::StaticFunctionTag*, RE::Acto
 
 std::vector<bool> hdt::papyrus::impl::LockTranslationImpl(RE::Actor* actor, std::vector<RE::BSFixedString>& boneNames, bool lockX, bool lockY, bool lockZ)
 {
-	// One result slot per requested bone; flipped to true once we find (and lock) that bone on the actor.
+	// One result slot per requested bone: true when the actor carries that bone now.
 	std::vector<bool> result(boneNames.size(), false);
+	const TranslationLockAxes axes{ lockX, lockY, lockZ };
 
 	const auto AM = hdt::ActorManager::instance();
 	auto guard = AM->lockGuard();
-	auto& skeletons = AM->getSkeletons();
 
-	for (auto& skeleton : skeletons) {
+	// The request outlives the bodies it acts on: it is recorded even for a bone the actor does not carry now (a lock may
+	// come before the item that has the bone), and ActorManager gives it to every rebuilt body until the script unlocks
+	// it. A name the side file could not store is refused.
+	auto& locks = Override::OverrideManager::GetSingleton()->translationLocks();
+	std::vector<bool> accepted(boneNames.size(), false);
+	for (size_t i = 0; i < boneNames.size(); ++i) {
+		const std::string_view name = boneNames[i].c_str();
+		accepted[i] = dhdt::isValidBoneName(name);
+		if (accepted[i])
+			locks.set(actor->formID, name, axes);
+		else
+			logger::warn("[DynamicHDT] LockTranslation: bone name {} of {:08X} refused ({} bytes; empty, over {} bytes or with a control character).",
+				i, actor->formID, name.size(), dhdt::kMaxBoneNameLength);
+	}
+
+	auto simLock = hdt::SkyrimPhysicsWorld::get()->lockSimulation();
+
+	// Every skeleton of the actor, not only the first: the player's first-person skeleton, or a skeleton about to be
+	// replaced, can come first and carry no physics.
+	for (auto& skeleton : AM->getSkeletons()) {
 		if (!skeleton.skeleton) {
 			continue;
 		}
@@ -172,38 +191,35 @@ std::vector<bool> hdt::papyrus::impl::LockTranslationImpl(RE::Actor* actor, std:
 			continue;
 		}
 
-		{
-			auto world = hdt::SkyrimPhysicsWorld::get();
-			auto simLock = world->lockSimulation();
+		for (size_t i = 0; i < boneNames.size(); ++i) {
+			if (!accepted[i])
+				continue;
 
-			for (size_t i = 0; i < boneNames.size(); ++i) {
-				auto processBone = [&](SkinnedMeshBone* bone) {
-					if (!bone)
-						return;
+			auto processBone = [&](SkinnedMeshBone* bone) {
+				if (!bone)
+					return;
 
-					result[i] = true;
+				result[i] = true;
 
-					// Per-axis translation lock (Bullet linear factor + the bone's record that SkyrimBone::readTransform
-					// drives every frame); see hdtBoneTranslationLock.h for the exact semantics and why it's reversible.
-					applyTranslationLock(bone->m_rig, bone->m_translationLock, { lockX, lockY, lockZ });
-				};
+				// Per-axis translation lock (Bullet linear factor + the bone's record that SkyrimBone::readTransform
+				// drives every frame); see hdtBoneTranslationLock.h for the exact semantics and why it's reversible.
+				applyTranslationLock(bone->m_rig, bone->m_translationLock, axes);
+			};
 
-				// Lock every instance of the named bone across the actor's worn armors and head parts,
-				// mirroring how TogglePhysics fans out over the same systems.
-				for (auto& armor : skeleton.getArmors()) {
-					if (armor.m_physics) {
-						processBone(armor.m_physics->findBone(boneNames[i]));
-					}
+			// Lock every instance of the named bone across the actor's worn armors and head parts,
+			// mirroring how TogglePhysics fans out over the same systems.
+			for (auto& armor : skeleton.getArmors()) {
+				if (armor.m_physics) {
+					processBone(armor.m_physics->findBone(boneNames[i]));
 				}
+			}
 
-				for (auto& headPart : skeleton.head.headParts) {
-					if (headPart.m_physics) {
-						processBone(headPart.m_physics->findBone(boneNames[i]));
-					}
+			for (auto& headPart : skeleton.head.headParts) {
+				if (headPart.m_physics) {
+					processBone(headPart.m_physics->findBone(boneNames[i]));
 				}
 			}
 		}
-		break;
 	}
 
 	return result;
@@ -362,7 +378,7 @@ bool hdt::papyrus::impl::ReloadPhysicsFileImpl(uint32_t on_actor_formID, uint32_
 							util::transferCurrentPosesBetweenSystems(oldSystem.get(), system.get());
 						}
 
-						armor.setPhysics(system, wasActive);
+						armor.setPhysics(system, wasActive, skeleton.ownerFormID());
 
 						system->block_resetting = false;
 					}
@@ -466,7 +482,7 @@ bool hdt::papyrus::impl::SwapPhysicsFileImpl(uint32_t on_actor_formID, std::stri
 							util::transferCurrentPosesBetweenSystems(oldSystem.get(), system.get());
 						}
 
-						armor.setPhysics(system, wasActive);
+						armor.setPhysics(system, wasActive, skeleton.ownerFormID());
 						system->block_resetting = false;
 					}
 

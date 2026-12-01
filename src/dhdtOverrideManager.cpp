@@ -1,4 +1,5 @@
 #include "dhdtOverrideManager.h"
+#include "ActorManager.h"
 #include "dhdtFile.h"
 #include <dhdtPapyrusFunctions.h>
 
@@ -32,6 +33,17 @@ bool hdt::Override::OverrideManager::isActive()
 void hdt::Override::OverrideManager::clearState()
 {
 	m_ActorPhysicsFileSwapList.clear();
+	m_translationLocks.clear();
+}
+
+RE::BSEventNotifyControl hdt::Override::OverrideManager::ProcessEvent(const RE::TESFormDeleteEvent* a_event,
+	RE::BSTEventSource<RE::TESFormDeleteEvent>*)
+{
+	if (a_event && m_handleDeleteEvents) {
+		auto guard = hdt::ActorManager::instance()->lockGuard();
+		m_translationLocks.eraseActor(a_event->formID);
+	}
+	return RE::BSEventNotifyControl::kContinue;
 }
 
 std::string hdt::Override::OverrideManager::queryOverrideData()

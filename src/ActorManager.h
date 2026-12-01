@@ -49,7 +49,10 @@ namespace hdt
 		{
 			DefaultBBP::PhysicsFile_t physicsFile;
 
-			void setPhysics(RE::BSTSmartPointer<SkyrimSystem>& system, bool active);
+			/// Gives the item its new physics system (nullptr for none), first giving each bone of it the translation lock
+			/// a script recorded for (ownerFormID, bone name), before the system enters the world: a lock outlives every
+			/// rebuild of the bodies it acts on. ownerFormID 0 (owner unknown) applies no lock.
+			void setPhysics(RE::BSTSmartPointer<SkyrimSystem>& system, bool active, RE::FormID ownerFormID);
 			void clearPhysics();
 			bool hasPhysics() const { return m_physics.get(); }
 			ActorManager::ItemState state() const;
@@ -129,6 +132,9 @@ namespace hdt
 			void calculateDistanceAndOrientationDifferenceFromSource(RE::NiPoint3 sourcePosition, RE::NiPoint3 sourceOrientation);
 
 			bool isPlayerCharacter() const;
+			/// The form ID of the actor this skeleton belongs to: its root's owner now, else the owner recorded when its
+			/// head was skinned; 0 when neither is known.
+			RE::FormID ownerFormID() const;
 			bool isInPlayerView();
 			bool hasPhysics = false;
 			std::optional<RE::NiPoint3> position() const;
@@ -240,6 +246,11 @@ namespace hdt
 		bool skeletonNeedsParts(RE::NiNode* skeleton);
 		std::vector<Skeleton>& getSkeletons();  //Altered by Dynamic HDT
 		std::unique_lock<std::recursive_mutex> lockGuard() { return std::unique_lock(m_lock); }
+
+		/// Gives every bone of every physics system now built the translation lock recorded for its actor and name, or
+		/// removes the lock it carries when none is recorded (after the records were emptied or reloaded). The caller
+		/// holds the ActorManager mutex; this takes the simulation mutex.
+		void reapplyTranslationLocks();
 
 		bool m_disableSMPHairWhenWigEquipped = false;
 		// When true, physics hair is app-culled while its actor is under an Invisibility effect. FSMP

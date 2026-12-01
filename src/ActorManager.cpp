@@ -644,13 +644,35 @@ namespace hdt
 		}
 	}
 
-	void ActorManager::PhysicsItem::setPhysics(RE::BSTSmartPointer<SkyrimSystem>& system, bool active)
+	namespace
+	{
+		// Gives each bone of `system` the translation lock recorded for (ownerFormID, bone name), or none: a bone that
+		// carries a lock no longer recorded is unlocked. A bone already in the recorded state is left untouched. The
+		// caller holds the ActorManager mutex, and the simulation mutex when the system is in the world.
+		void applyRecordedTranslationLocks(SkyrimSystem& system, RE::FormID ownerFormID)
+		{
+			const auto& locks = Override::OverrideManager::GetSingleton()->translationLocks();
+			for (const auto& bone : system.getBones()) {
+				if (!bone)
+					continue;
+				const TranslationLockAxes recorded =
+					ownerFormID ? locks.find(ownerFormID, bone->m_name.c_str()).value_or(TranslationLockAxes{}) : TranslationLockAxes{};
+				if (recorded != bone->m_translationLock)
+					applyTranslationLock(bone->m_rig, bone->m_translationLock, recorded);
+			}
+		}
+	}
+
+	void ActorManager::PhysicsItem::setPhysics(RE::BSTSmartPointer<SkyrimSystem>& system, bool active, RE::FormID ownerFormID)
 	{
 		clearPhysics();
 		m_physics = system;
 		m_hasDynamicPhysics = false;
 
 		if (m_physics) {
+			// Before the system enters the world, so no simulation step sees it without its locks.
+			applyRecordedTranslationLocks(*m_physics, ownerFormID);
+
 			for (const auto& bone : m_physics->getBones()) {
 				if (bone && !bone->m_rig.isStaticOrKinematicObject()) {
 					m_hasDynamicPhysics = true;
@@ -701,6 +723,22 @@ namespace hdt
 	std::vector<ActorManager::Skeleton>& ActorManager::getSkeletons()
 	{
 		return m_skeletons;
+	}
+
+	void ActorManager::reapplyTranslationLocks()
+	{
+		auto simLock = SkyrimPhysicsWorld::get()->lockSimulation();
+		for (auto& skeleton : m_skeletons) {
+			const auto owner = skeleton.ownerFormID();
+			for (auto& armor : skeleton.getArmors()) {
+				if (armor.m_physics)
+					applyRecordedTranslationLocks(*armor.m_physics, owner);
+			}
+			for (auto& headPart : skeleton.head.headParts) {
+				if (headPart.m_physics)
+					applyRecordedTranslationLocks(*headPart.m_physics, owner);
+			}
+		}
 	}
 
 	bool ActorManager::skeletonNeedsParts(RE::NiNode* skeleton)
@@ -954,7 +992,7 @@ namespace hdt
 			auto renameMap = armor.renameMap;
 			auto system = SkyrimSystemCreator().createOrUpdateSystem(getNpcNode(skeleton.get()), attachedNode, &armor.physicsFile, std::move(renameMap), nullptr);
 			if (system) {
-				armor.setPhysics(system, isActive);
+				armor.setPhysics(system, isActive, ownerFormID());
 				hasPhysics = true;
 			}
 		}
@@ -1103,6 +1141,13 @@ namespace hdt
 		return skeleton->parent && skeleton->parent->parent && skeleton->parent->parent->parent;
 	}
 
+	RE::FormID ActorManager::Skeleton::ownerFormID() const
+	{
+		if (const auto owner = skeleton ? skeleton->GetUserData() : nullptr)
+			return owner->formID;
+		return skeletonOwner ? skeletonOwner->formID : 0;
+	}
+
 	bool ActorManager::Skeleton::isPlayerCharacter() const
 	{
 		constexpr uint32_t playerFormID = 0x14;
@@ -1227,7 +1272,7 @@ namespace hdt
 				auto renameMap = i.renameMap;
 				auto system = SkyrimSystemCreator().createOrUpdateSystem(npc.get(), i.armorWorn.get(), &i.physicsFile, std::move(renameMap), nullptr);
 				if (system) {
-					i.setPhysics(system, isActive);
+					i.setPhysics(system, isActive, ownerFormID());
 					hasPhysics = true;
 				}
 			}
@@ -1255,7 +1300,7 @@ namespace hdt
 					hdt::util::transferCurrentPosesBetweenSystems(oldSystem.get(), system.get());
 				}
 
-				item.setPhysics(system, itemActive);
+				item.setPhysics(system, itemActive, ownerFormID());
 				hasPhysics = true;
 				system->block_resetting = false;
 			}
@@ -1328,7 +1373,7 @@ namespace hdt
 			auto system = SkyrimSystemCreator().createOrUpdateSystem(npc.get(), this->head.headNode.get(), &headPart.physicsFile, std::move(renameMap), nullptr);
 			if (system) {
 				logger::debug("Success.");
-				headPart.setPhysics(system, isActive);
+				headPart.setPhysics(system, isActive, ownerFormID());
 				hasPhysics = true;
 			}
 		}

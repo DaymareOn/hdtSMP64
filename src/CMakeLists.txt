@@ -49,6 +49,7 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/dhdtFile.h"
 	"${SOURCE_DIR}/dhdtOverrideManager.cpp"
 	"${SOURCE_DIR}/dhdtOverrideManager.h"
+	"${SOURCE_DIR}/dhdtTranslationLockRegistry.h"
 	"${SOURCE_DIR}/hdtForceUpdateList.cpp"
 	"${SOURCE_DIR}/hdtForceUpdateList.h"
 	"${SOURCE_DIR}/config.cpp"
