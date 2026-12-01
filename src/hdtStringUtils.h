@@ -59,7 +59,8 @@ namespace hdt
 	inline constexpr std::string_view kPhysicsAutoRenamePrefix = "hdtSSEPhysics_AutoRename_";
 
 	// `name` without a leading kPhysicsAutoRenamePrefix (any case) and the text up to the first space after it, which
-	// is the name the bone has in the physics XML; any other name is returned unchanged.
+	// is the name the bone has in the physics XML. Any other name, and a name with nothing after that space, is returned
+	// unchanged, so the result is never empty for a non-empty name.
 	inline std::string_view StripPhysicsAutoRenamePrefix(std::string_view name)
 	{
 		const auto prefixLength = kPhysicsAutoRenamePrefix.size();
@@ -67,7 +68,7 @@ namespace hdt
 			ToLowerAscii(std::string(name.substr(0, prefixLength))) != ToLowerAscii(std::string(kPhysicsAutoRenamePrefix)))
 			return name;
 		const auto space = name.find(' ', prefixLength);
-		return space == std::string_view::npos ? name : name.substr(space + 1);
+		return space == std::string_view::npos || space + 1 == name.size() ? name : name.substr(space + 1);
 	}
 
 	// Build a sorted, comma-separated string from a set of strings.

@@ -85,6 +85,13 @@ TEST_CASE("only a leading rename prefix is taken off a bone name")
 	CHECK(hdt::StripPhysicsAutoRenamePrefix("hdtSSEPhysics_AutoRename_NoSpace") == "hdtSSEPhysics_AutoRename_NoSpace");
 	CHECK(hdt::StripPhysicsAutoRenamePrefix("hdtSSEPhysics_AutoRen") == "hdtSSEPhysics_AutoRen");
 	CHECK(hdt::StripPhysicsAutoRenamePrefix("") == "");
+
+	// Nothing after the prefix: the name is kept whole, so a lock never gets an empty name the side file cannot store.
+	CHECK(hdt::StripPhysicsAutoRenamePrefix("hdtSSEPhysics_AutoRename_Armor_00000005 ") == "hdtSSEPhysics_AutoRename_Armor_00000005 ");
+	hdt::dhdt::TranslationLockRegistry registry;
+	registry.set(kPlayer, "hdtSSEPhysics_AutoRename_Armor_00000005 ", { true, true, true });
+	CHECK(contents(registry) == std::vector<std::tuple<uint32_t, std::string, Axes>>{
+									{ kPlayer, "hdtssephysics_autorename_armor_00000005 ", { true, true, true } } });
 }
 
 TEST_CASE("a new lock on the same bone replaces the axes, and two actors keep their own locks")
