@@ -29,7 +29,9 @@ namespace hdt
 			std::stringstream Serialize() override;
 
 			/// Applies the state read from a side file on top of DynamicHDT's current state; the caller empties the
-			/// current state first with clearState. Does nothing when DynamicHDT's script is not installed.
+			/// current state first with clearState. The file's translation locks are recorded before its physics files
+			/// are swapped, so the bodies the swaps rebuild already get their locks. Does nothing when DynamicHDT's
+			/// script is not installed.
 			void Deserialize(std::stringstream&) override;
 			//Inherit End
 

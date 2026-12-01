@@ -93,7 +93,9 @@ std::stringstream hdt::Override::OverrideManager::Serialize()
 	if (!checkPapyrusExtension())
 		return data_stream;
 
-	data_stream << dhdt::formatOverrides(m_ActorPhysicsFileSwapList);
+	// A lock is not saved for an actor that no longer exists, even if its delete event was missed.
+	const auto actorExists = [](uint32_t formID) { return RE::TESForm::LookupByID<RE::Actor>(formID) != nullptr; };
+	data_stream << dhdt::formatOverrides(m_ActorPhysicsFileSwapList) << dhdt::formatTranslationLocks(m_translationLocks, actorExists);
 	return data_stream;
 }
 
@@ -102,8 +104,18 @@ void hdt::Override::OverrideManager::Deserialize(std::stringstream& data_stream)
 	if (!checkPapyrusExtension())
 		return;
 
+	const auto contents = dhdt::parseSideFile(data_stream);
+	if (contents.unknownLocksVersion)
+		logger::warn("[DynamicHDT] The save's translation locks are in a format this version does not read: none restored.");
+	if (contents.droppedLockLines)
+		logger::warn("[DynamicHDT] {} unreadable translation-lock lines of the save were skipped.", contents.droppedLockLines);
+	for (const auto& lock : contents.locks)
+		m_translationLocks.set(lock.actorFormID, lock.boneName, lock.axes);
+	if (!contents.locks.empty())
+		logger::info("[DynamicHDT] {} translation locks restored from the save.", contents.locks.size());
+
 	try {
-		for (const auto& entry : dhdt::parseOverrides(data_stream))
+		for (const auto& entry : contents.overrides)
 			hdt::papyrus::impl::SwapPhysicsFileImpl(entry.actorFormID, entry.originalFile, entry.overrideFile, true, false);
 	} catch (std::exception& e) {
 		RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] ERROR! -- Failed parsing override data.");
