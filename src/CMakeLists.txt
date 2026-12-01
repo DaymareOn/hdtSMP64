@@ -82,6 +82,7 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/hdtSkyrimBone.cpp"
 	"${SOURCE_DIR}/hdtSkyrimBone.h"
 	"${SOURCE_DIR}/hdtBoneTranslationLock.h"
+	"${SOURCE_DIR}/hdtSubstepSchedule.h"
 	"${SOURCE_DIR}/hdtConvertNi.cpp"
 	"${SOURCE_DIR}/hdtConvertNi.h"
 	"${SOURCE_DIR}/hdtSkyrimSystem.cpp"
