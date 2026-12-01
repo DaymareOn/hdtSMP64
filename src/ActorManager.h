@@ -140,6 +140,18 @@ namespace hdt
 			/// The form ID of the actor this skeleton belongs to: its root's owner now, else the owner recorded when its
 			/// head was skinned; 0 when neither is known.
 			RE::FormID ownerFormID() const;
+
+			/// Gives `item` its new physics system with the translation locks recorded for this skeleton's actor
+			/// (PhysicsItem::setPhysics). When the actor is not known yet, the skeleton remembers it
+			/// (hasBodiesWithoutOwner) so that the locks are given once it is (ActorManager's frame handler).
+			void setItemPhysics(PhysicsItem& item, RE::BSTSmartPointer<SkyrimSystem>& system, bool active);
+
+			/// Gives every bone of this skeleton's armors and head parts the translation lock recorded for its actor and
+			/// name, or none. The caller holds the ActorManager mutex and the simulation mutex.
+			void reapplyTranslationLocks();
+
+			// True while some of this skeleton's bodies were built before its actor was known, so without their locks.
+			bool hasBodiesWithoutOwner = false;
 			bool isInPlayerView();
 			bool hasPhysics = false;
 			std::optional<RE::NiPoint3> position() const;
