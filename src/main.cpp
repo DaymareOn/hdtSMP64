@@ -7,6 +7,7 @@
 #include "Validator/hdtAssetValidator.h"
 #include "WeatherManager.h"
 #include "config.h"
+#include "dhdtFile.h"
 #include "dhdtOverrideManager.h"
 #include "dhdtPapyrusFunctions.h"
 #include "hdtSkyrimPhysicsWorld.h"
@@ -654,7 +655,7 @@ void MessageHandler(SKSE::MessagingInterface::Message* a_msg)
 			auto data = hdt::Override::OverrideManager::GetSingleton()->Serialize();
 			if (!data.str().empty()) {
 				std::string save_name = reinterpret_cast<char*>(a_msg->data);
-				std::ofstream ofs("Data/SKSE/Plugins/hdtOverrideSaves/" + save_name + ".dhdt", std::ios::out);
+				std::ofstream ofs(std::string(hdt::dhdt::kSaveFolder) + save_name + std::string(hdt::dhdt::kFileExtension), std::ios::out);
 				if (ofs && ofs.is_open()) {
 					ofs << data.str();
 				}
@@ -666,7 +667,7 @@ void MessageHandler(SKSE::MessagingInterface::Message* a_msg)
 			std::string save_name = reinterpret_cast<char*>(a_msg->data);
 			save_name = save_name.substr(0, save_name.find_last_of("."));
 
-			std::ifstream ifs("Data/SKSE/Plugins/hdtOverrideSaves/" + save_name + ".dhdt", std::ios::in);
+			std::ifstream ifs(std::string(hdt::dhdt::kSaveFolder) + save_name + std::string(hdt::dhdt::kFileExtension), std::ios::in);
 			if (ifs && ifs.is_open()) {
 				std::stringstream data;
 				data << ifs.rdbuf();

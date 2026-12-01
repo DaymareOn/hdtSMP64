@@ -46,6 +46,7 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/EventDebugLogger.h"
 	"${SOURCE_DIR}/Events.cpp"
 	"${SOURCE_DIR}/Events.h"
+	"${SOURCE_DIR}/dhdtFile.h"
 	"${SOURCE_DIR}/dhdtOverrideManager.cpp"
 	"${SOURCE_DIR}/dhdtOverrideManager.h"
 	"${SOURCE_DIR}/hdtForceUpdateList.cpp"
