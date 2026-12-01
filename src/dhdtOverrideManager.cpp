@@ -113,8 +113,12 @@ std::stringstream hdt::Override::OverrideManager::Serialize()
 	if (!checkPapyrusExtension())
 		return data_stream;
 
-	// A lock is not saved for an actor that no longer exists, even if its delete event was missed.
-	const auto actorExists = [](uint32_t formID) { return RE::TESForm::LookupByID<RE::Actor>(formID) != nullptr; };
+	// A lock is not saved when its form ID now names a deleted form or something other than an actor, even if the delete
+	// event was missed. A form ID that names nothing in memory is kept: an actor of an unloaded cell is still alive.
+	const auto actorExists = [](uint32_t formID) {
+		const auto form = RE::TESForm::LookupByID(formID);
+		return !form || (!form->IsDeleted() && form->Is(RE::FormType::ActorCharacter));
+	};
 	data_stream << dhdt::formatOverrides(m_ActorPhysicsFileSwapList) << dhdt::formatTranslationLocks(translationLocks(), actorExists);
 	return data_stream;
 }

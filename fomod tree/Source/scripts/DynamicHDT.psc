@@ -54,9 +54,8 @@ Bool[] Function TogglePhysics(Actor actor, String[] boneNames, Bool on) native g
 ;Data/SKSE/Plugins/hdtOverrideSaves/<save name>.dhdt, with the SwapPhysicsFile overrides: a renamed or copied save
 ;loses them, and form IDs are stored as they are, so a load-order change can move a lock to another actor.
 ;
-;Return:    Bool array of same length as boneNames. Each entry is whether the actor carries that bone now
-;           (and the lock acts on it now). false = the bone is not there now; the lock is still kept for it,
-;           unless its name was refused.
+;Return:    Bool array of same length as boneNames. Each entry is whether the actor carries that bone now.
+;           false = the bone is not there now; the lock is still kept for it, unless its name was refused.
 Bool[] Function LockTranslation(Actor actor, String[] boneNames, Bool lockX, Bool lockY, Bool lockZ) native global
 
 ;PARAM:
