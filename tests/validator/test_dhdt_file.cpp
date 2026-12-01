@@ -374,6 +374,29 @@ TEST_CASE("a side file is read back into the same overrides and the same locks")
 	CHECK(hdt::dhdt::formatTranslationLocks(locks, kEveryActorLives) == "#locks v1\n00000014\tXZ\tnpc l breast\nFF000801\tY\thair\n");
 }
 
+TEST_CASE("any bone name a script may lock is read back as it was written")
+{
+	// Names with spaces at either end, non-ASCII bytes, the longest allowed, and names that look like the other columns.
+	const std::vector<std::string> names = { "a b", " lead", "trail ", "caf\xC3\xA9", std::string(256, 'a'), "x", "xyz",
+		"00000014", "#locks v1" };
+	hdt::dhdt::TranslationLockRegistry locks;
+	for (const auto& name : names) {
+		REQUIRE(hdt::dhdt::isValidBoneName(name));
+		locks.set(0x00000014, name, { false, true, false });
+	}
+
+	const auto contents = parseFile(hdt::dhdt::formatTranslationLocks(locks, kEveryActorLives));
+	CHECK(contents.droppedLockLines == 0);
+	hdt::dhdt::TranslationLockRegistry readBack;
+	for (const auto& lock : contents.locks)
+		readBack.set(lock.actorFormID, lock.boneName, lock.axes);
+	for (const auto& name : names) {
+		CAPTURE(name);
+		CHECK(readBack.find(0x00000014, name) == hdt::TranslationLockAxes{ false, true, false });
+	}
+	CHECK(contents.locks.size() == names.size());
+}
+
 TEST_CASE("a side file written before locks were saved gives its overrides and no lock")
 {
 	const auto contents = parseFile("00000014 1\na.xml\tb.xml\n\nFF000801 1\nc.xml\td.xml\n");
