@@ -652,6 +652,10 @@ void MessageHandler(SKSE::MessagingInterface::Message* a_msg)
 		break;
 	case SKSE::MessagingInterface::kSaveGame:
 		{
+			// Scripts change DynamicHDT's state on their own threads while holding the ActorManager mutex, so the save
+			// reads that state while holding the same mutex.
+			auto guard = hdt::ActorManager::instance()->lockGuard();
+
 			// Without DynamicHDT's script installed, its overrides were never loaded, so an empty state here does not
 			// mean the player removed them: keep this save's side file instead of deleting it.
 			const auto overrideManager = hdt::Override::OverrideManager::GetSingleton();
