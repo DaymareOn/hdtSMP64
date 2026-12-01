@@ -180,14 +180,9 @@ std::vector<bool> hdt::papyrus::impl::LockTranslationImpl(RE::Actor* actor, std:
 	auto simLock = hdt::SkyrimPhysicsWorld::get()->lockSimulation();
 
 	// Every skeleton of the actor, not only the first: the player's first-person skeleton, or a skeleton about to be
-	// replaced, can come first and carry no physics.
+	// replaced, can come first and carry no physics. The actor is recognised as rebuilds recognise it (ownerFormID).
 	for (auto& skeleton : AM->getSkeletons()) {
-		if (!skeleton.skeleton) {
-			continue;
-		}
-
-		auto owner = skeleton.skeleton->GetUserData();
-		if (!owner || owner->formID != actor->formID) {
+		if (!skeleton.skeleton || skeleton.ownerFormID() != actor->formID) {
 			continue;
 		}
 
@@ -378,7 +373,7 @@ bool hdt::papyrus::impl::ReloadPhysicsFileImpl(uint32_t on_actor_formID, uint32_
 							util::transferCurrentPosesBetweenSystems(oldSystem.get(), system.get());
 						}
 
-						armor.setPhysics(system, wasActive, skeleton.ownerFormID());
+						skeleton.setItemPhysics(armor, system, wasActive);
 
 						system->block_resetting = false;
 					}
@@ -482,7 +477,7 @@ bool hdt::papyrus::impl::SwapPhysicsFileImpl(uint32_t on_actor_formID, std::stri
 							util::transferCurrentPosesBetweenSystems(oldSystem.get(), system.get());
 						}
 
-						armor.setPhysics(system, wasActive, skeleton.ownerFormID());
+						skeleton.setItemPhysics(armor, system, wasActive);
 						system->block_resetting = false;
 					}
 

@@ -217,6 +217,14 @@ namespace hdt
 
 		setSkeletonsActive(true);
 
+		// Bodies built before their actor was known get its translation locks once it is.
+		for (auto& skeleton : m_skeletons) {
+			if (skeleton.hasBodiesWithoutOwner && skeleton.ownerFormID()) {
+				auto simLock = SkyrimPhysicsWorld::get()->lockSimulation();
+				skeleton.reapplyTranslationLocks();
+			}
+		}
+
 		return RE::BSEventNotifyControl::kContinue;
 	}
 
@@ -728,17 +736,8 @@ namespace hdt
 	void ActorManager::reapplyTranslationLocks()
 	{
 		auto simLock = SkyrimPhysicsWorld::get()->lockSimulation();
-		for (auto& skeleton : m_skeletons) {
-			const auto owner = skeleton.ownerFormID();
-			for (auto& armor : skeleton.getArmors()) {
-				if (armor.m_physics)
-					applyRecordedTranslationLocks(*armor.m_physics, owner);
-			}
-			for (auto& headPart : skeleton.head.headParts) {
-				if (headPart.m_physics)
-					applyRecordedTranslationLocks(*headPart.m_physics, owner);
-			}
-		}
+		for (auto& skeleton : m_skeletons)
+			skeleton.reapplyTranslationLocks();
 	}
 
 	bool ActorManager::skeletonNeedsParts(RE::NiNode* skeleton)
@@ -992,7 +991,7 @@ namespace hdt
 			auto renameMap = armor.renameMap;
 			auto system = SkyrimSystemCreator().createOrUpdateSystem(getNpcNode(skeleton.get()), attachedNode, &armor.physicsFile, std::move(renameMap), nullptr);
 			if (system) {
-				armor.setPhysics(system, isActive, ownerFormID());
+				setItemPhysics(armor, system, isActive);
 				hasPhysics = true;
 			}
 		}
@@ -1148,6 +1147,29 @@ namespace hdt
 		return skeletonOwner ? skeletonOwner->formID : 0;
 	}
 
+	void ActorManager::Skeleton::setItemPhysics(PhysicsItem& item, RE::BSTSmartPointer<SkyrimSystem>& system, bool active)
+	{
+		const auto owner = ownerFormID();
+		item.setPhysics(system, active, owner);
+		if (!owner && system)
+			hasBodiesWithoutOwner = true;
+	}
+
+	void ActorManager::Skeleton::reapplyTranslationLocks()
+	{
+		const auto owner = ownerFormID();
+		for (auto& armor : armors) {
+			if (armor.m_physics)
+				applyRecordedTranslationLocks(*armor.m_physics, owner);
+		}
+		for (auto& headPart : head.headParts) {
+			if (headPart.m_physics)
+				applyRecordedTranslationLocks(*headPart.m_physics, owner);
+		}
+		if (owner)
+			hasBodiesWithoutOwner = false;
+	}
+
 	bool ActorManager::Skeleton::isPlayerCharacter() const
 	{
 		constexpr uint32_t playerFormID = 0x14;
@@ -1272,7 +1294,7 @@ namespace hdt
 				auto renameMap = i.renameMap;
 				auto system = SkyrimSystemCreator().createOrUpdateSystem(npc.get(), i.armorWorn.get(), &i.physicsFile, std::move(renameMap), nullptr);
 				if (system) {
-					i.setPhysics(system, isActive, ownerFormID());
+					setItemPhysics(i, system, isActive);
 					hasPhysics = true;
 				}
 			}
@@ -1300,7 +1322,7 @@ namespace hdt
 					hdt::util::transferCurrentPosesBetweenSystems(oldSystem.get(), system.get());
 				}
 
-				item.setPhysics(system, itemActive, ownerFormID());
+				setItemPhysics(item, system, itemActive);
 				hasPhysics = true;
 				system->block_resetting = false;
 			}
@@ -1373,7 +1395,7 @@ namespace hdt
 			auto system = SkyrimSystemCreator().createOrUpdateSystem(npc.get(), this->head.headNode.get(), &headPart.physicsFile, std::move(renameMap), nullptr);
 			if (system) {
 				logger::debug("Success.");
-				headPart.setPhysics(system, isActive, ownerFormID());
+				setItemPhysics(headPart, system, isActive);
 				hasPhysics = true;
 			}
 		}

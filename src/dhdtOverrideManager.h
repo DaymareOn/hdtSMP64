@@ -4,7 +4,8 @@
 #include "dhdtTranslationLockRegistry.h"
 #include <hdtSerialization.h>
 
-#include <atomic>
+#include <mutex>
+#include <vector>
 
 extern bool g_hasPapyrusExtension;
 
@@ -51,17 +52,20 @@ namespace hdt
 
 			std::string checkOverride(uint32_t actor_formID, std::string old_file_path);
 
-			/// The translation locks scripts asked for with LockTranslation, kept until they unlock them. Use it under the
-			/// ActorManager mutex.
-			dhdt::TranslationLockRegistry& translationLocks() { return m_translationLocks; }
+			/// The translation locks scripts asked for with LockTranslation, kept until they unlock them, after the locks
+			/// of the actors deleted since the last call were removed. Use it under the ActorManager mutex.
+			dhdt::TranslationLockRegistry& translationLocks();
 
 			/// Whether a deleted actor loses its translation locks (ProcessEvent). Switched off from kPreLoadGame to
 			/// kPostLoadGame: the game may delete the previous session's temporary actors while it loads, and their form
-			/// IDs can be the ones the loaded save's locks belong to.
-			void setDeleteEventsHandled(bool handled) { m_handleDeleteEvents = handled; }
+			/// IDs can be the ones the loaded save's locks belong to. Switching it off also forgets the deletions not yet
+			/// applied, which belong to the game being left.
+			void setDeleteEventsHandled(bool handled);
 
 			/// A deleted actor loses its translation locks: the game reuses the form ID of a deleted temporary actor, and
-			/// its lock would otherwise pin a bone of the next actor to get that ID. Takes the ActorManager mutex.
+			/// its lock would otherwise pin a bone of the next actor to get that ID. Only notes the form ID: the event
+			/// comes on whichever game thread deletes the form, maybe holding game locks that a thread holding the
+			/// ActorManager mutex waits for, so the registry drops the actor at its next use (translationLocks).
 			RE::BSEventNotifyControl ProcessEvent(const RE::TESFormDeleteEvent* a_event,
 				RE::BSTEventSource<RE::TESFormDeleteEvent>* a_source) override;
 
@@ -69,7 +73,11 @@ namespace hdt
 			OverrideManager() = default;
 			std::unordered_map<uint32_t, std::unordered_map<std::string, std::string>> m_ActorPhysicsFileSwapList;
 			dhdt::TranslationLockRegistry m_translationLocks;
-			std::atomic_bool m_handleDeleteEvents = true;
+			// Deleted form IDs not yet removed from m_translationLocks, and whether deletions are noted at all. Guarded by
+			// their own mutex, never held while taking another one.
+			std::mutex m_deletedFormsLock;
+			std::vector<uint32_t> m_deletedForms;
+			bool m_handleDeleteEvents = true;
 		};
 	}
 }

@@ -688,6 +688,7 @@ void MessageHandler(SKSE::MessagingInterface::Message* a_msg)
 		break;
 	case SKSE::MessagingInterface::kNewGame:
 		{
+			hdt::Override::OverrideManager::GetSingleton()->setDeleteEventsHandled(true);
 			auto guard = hdt::ActorManager::instance()->lockGuard();
 			hdt::Override::OverrideManager::GetSingleton()->clearState();
 			hdt::ActorManager::instance()->reapplyTranslationLocks();

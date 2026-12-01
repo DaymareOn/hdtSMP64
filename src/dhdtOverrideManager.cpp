@@ -36,12 +36,33 @@ void hdt::Override::OverrideManager::clearState()
 	m_translationLocks.clear();
 }
 
+hdt::dhdt::TranslationLockRegistry& hdt::Override::OverrideManager::translationLocks()
+{
+	std::vector<uint32_t> deleted;
+	{
+		std::lock_guard lock(m_deletedFormsLock);
+		deleted.swap(m_deletedForms);
+	}
+	for (const auto formID : deleted)
+		m_translationLocks.eraseActor(formID);
+	return m_translationLocks;
+}
+
+void hdt::Override::OverrideManager::setDeleteEventsHandled(bool handled)
+{
+	std::lock_guard lock(m_deletedFormsLock);
+	m_handleDeleteEvents = handled;
+	if (!handled)
+		m_deletedForms.clear();
+}
+
 RE::BSEventNotifyControl hdt::Override::OverrideManager::ProcessEvent(const RE::TESFormDeleteEvent* a_event,
 	RE::BSTEventSource<RE::TESFormDeleteEvent>*)
 {
-	if (a_event && m_handleDeleteEvents) {
-		auto guard = hdt::ActorManager::instance()->lockGuard();
-		m_translationLocks.eraseActor(a_event->formID);
+	if (a_event) {
+		std::lock_guard lock(m_deletedFormsLock);
+		if (m_handleDeleteEvents)
+			m_deletedForms.push_back(a_event->formID);
 	}
 	return RE::BSEventNotifyControl::kContinue;
 }
@@ -94,7 +115,7 @@ std::stringstream hdt::Override::OverrideManager::Serialize()
 
 	// A lock is not saved for an actor that no longer exists, even if its delete event was missed.
 	const auto actorExists = [](uint32_t formID) { return RE::TESForm::LookupByID<RE::Actor>(formID) != nullptr; };
-	data_stream << dhdt::formatOverrides(m_ActorPhysicsFileSwapList) << dhdt::formatTranslationLocks(m_translationLocks, actorExists);
+	data_stream << dhdt::formatOverrides(m_ActorPhysicsFileSwapList) << dhdt::formatTranslationLocks(translationLocks(), actorExists);
 	return data_stream;
 }
 
@@ -109,7 +130,7 @@ void hdt::Override::OverrideManager::Deserialize(std::stringstream& data_stream)
 	if (contents.droppedLockLines)
 		logger::warn("[DynamicHDT] {} unreadable translation-lock lines of the save were skipped.", contents.droppedLockLines);
 	for (const auto& lock : contents.locks)
-		m_translationLocks.set(lock.actorFormID, lock.boneName, lock.axes);
+		translationLocks().set(lock.actorFormID, lock.boneName, lock.axes);
 	if (!contents.locks.empty())
 		logger::info("[DynamicHDT] {} translation locks restored from the save.", contents.locks.size());
 
