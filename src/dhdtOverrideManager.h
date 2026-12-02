@@ -28,6 +28,10 @@ namespace hdt
 
 			static OverrideManager* GetSingleton();
 
+			/// True when DynamicHDT's script (Data/Scripts/DynamicHDT.pex) is installed, checked on each call: only then
+			/// can scripts set DynamicHDT's state, and only then is it saved and loaded.
+			bool isActive();
+
 			std::string queryOverrideData();
 
 			bool registerOverride(uint32_t actor_formID, std::string old_file_path, std::string new_file_path);

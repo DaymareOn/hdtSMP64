@@ -6,6 +6,9 @@
 #include <doctest/doctest.h>
 
 #include <cstring>
+#include <filesystem>
+#include <format>
+#include <fstream>
 #include <optional>
 #include <sstream>
 
@@ -15,6 +18,48 @@ namespace
 	{
 		std::istringstream in(text);
 		return hdt::dhdt::parseOverrides(in);
+	}
+
+	// A fresh, empty folder under the system temp folder, removed with everything in it at the end of the test.
+	struct TempFolder
+	{
+		std::filesystem::path path;
+
+		/// Creates the folder, named after this process and a counter so two tests or two test runs never share one,
+		/// and empties it first in case a crashed run left it behind.
+		TempFolder()
+		{
+			static int counter = 0;
+			path = std::filesystem::temp_directory_path() /
+			       std::format("hdt_dhdt_test_{}_{}", ::GetCurrentProcessId(), ++counter);
+			std::filesystem::remove_all(path);
+			std::filesystem::create_directories(path);
+		}
+		/// Deletes the folder and everything in it. A test may make a file read-only, so write access is given back to
+		/// every file first; errors are ignored, since a folder left behind only wastes space.
+		~TempFolder()
+		{
+			std::error_code ec;
+			for (const auto& entry : std::filesystem::recursive_directory_iterator(path, ec))
+				std::filesystem::permissions(entry.path(), std::filesystem::perms::owner_write,
+					std::filesystem::perm_options::add, ec);
+			std::filesystem::remove_all(path, ec);
+		}
+	};
+
+	/// The whole text of the file at `path`, or an empty text when the file cannot be opened.
+	std::string readFile(const std::filesystem::path& path)
+	{
+		std::ifstream in(path, std::ios::in);
+		std::stringstream text;
+		text << in.rdbuf();
+		return text.str();
+	}
+
+	void writeFile(const std::filesystem::path& path, const std::string& text)
+	{
+		std::ofstream out(path, std::ios::out);
+		out << text;
 	}
 }
 
@@ -150,4 +195,32 @@ TEST_CASE("reading stops at the first malformed line and keeps what came before"
 	// Nothing readable.
 	CHECK(parse("not a header\n").empty());
 	CHECK(parse("").empty());
+}
+
+TEST_CASE("saving with DynamicHDT state writes the side file, replacing an older one")
+{
+	TempFolder folder;
+	writeFile(folder.path / "Quicksave.dhdt", "00000014 1\nold.xml\tolder.xml\n");
+
+	std::string error;
+	CHECK(hdt::dhdt::saveSideFile(folder.path, "Quicksave.dhdt", "00000014 1\na.xml\tb.xml\n", error) ==
+		  hdt::dhdt::SideFileWrite::Written);
+	CHECK(readFile(folder.path / "Quicksave.dhdt") == "00000014 1\na.xml\tb.xml\n");
+}
+
+TEST_CASE("saving with no DynamicHDT state left removes the older side file of that save name")
+{
+	// A quicksave name is reused: the file of the previous quicksave would bring its overrides back at load.
+	TempFolder folder;
+	writeFile(folder.path / "Quicksave.dhdt", "00000014 1\nold.xml\tolder.xml\n");
+	writeFile(folder.path / "Other.dhdt", "00000015 1\nx.xml\ty.xml\n");
+
+	std::string error;
+	CHECK(hdt::dhdt::saveSideFile(folder.path, "Quicksave.dhdt", "", error) == hdt::dhdt::SideFileWrite::Removed);
+	CHECK_FALSE(std::filesystem::exists(folder.path / "Quicksave.dhdt"));
+	CHECK(std::filesystem::exists(folder.path / "Other.dhdt"));  // another save's file is left alone
+
+	// No older side file: the save deletes nothing and reports Untouched.
+	CHECK(hdt::dhdt::saveSideFile(folder.path, "Quicksave.dhdt", "", error) == hdt::dhdt::SideFileWrite::Untouched);
+	CHECK_FALSE(std::filesystem::exists(folder.path / "Quicksave.dhdt"));
 }

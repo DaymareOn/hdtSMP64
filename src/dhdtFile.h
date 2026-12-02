@@ -14,7 +14,9 @@
 
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <format>
+#include <fstream>
 #include <istream>
 #include <optional>
 #include <sstream>
@@ -83,6 +85,43 @@ namespace hdt::dhdt
 		if (!isPlainFileName(fileName))
 			return std::nullopt;
 		return fileName;
+	}
+
+	/// The outcome of saveSideFile, which the save handler logs.
+	enum class SideFileWrite
+	{
+		Written,    ///< The state was written to the side file.
+		Removed,    ///< The state was empty, and an older side file of that name was deleted.
+		Untouched,  ///< The state was empty, and there was no side file of that name to delete.
+		Failed      ///< The side file could not be written or deleted; `error` says why.
+	};
+
+	/// Saves DynamicHDT's state `text` in the side file `fileName` inside `folder`, when the game saves.
+	/// - Empty state: deletes the side file of that name, if there is one. Quicksaves and autosaves reuse their
+	///   names, so an older side file left in place would bring its overrides back when this save is loaded.
+	/// - Any other state: writes the state to the side file, replacing the older one.
+	/// On failure, `error` says why.
+	inline SideFileWrite saveSideFile(const std::filesystem::path& folder, const std::string& fileName,
+		const std::string& text, std::string& error)
+	{
+		const auto path = folder / fileName;
+		if (text.empty()) {
+			std::error_code ec;
+			const bool removed = std::filesystem::remove(path, ec);
+			if (ec) {
+				error = ec.message();
+				return SideFileWrite::Failed;
+			}
+			return removed ? SideFileWrite::Removed : SideFileWrite::Untouched;
+		}
+
+		std::ofstream out(path, std::ios::out);
+		out << text;
+		if (!out) {
+			error = "cannot write " + PathToUtf8(path);
+			return SideFileWrite::Failed;
+		}
+		return SideFileWrite::Written;
 	}
 
 	/// Per actor form ID, the physics-file overrides: original file → override file. An empty override is a removed

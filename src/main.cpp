@@ -652,17 +652,31 @@ void MessageHandler(SKSE::MessagingInterface::Message* a_msg)
 		break;
 	case SKSE::MessagingInterface::kSaveGame:
 		{
-			auto data = hdt::Override::OverrideManager::GetSingleton()->Serialize();
-			if (!data.str().empty()) {
-				const auto fileName = hdt::dhdt::sideFileName(static_cast<const char*>(a_msg->data), a_msg->dataLen, false);
-				if (!fileName) {
-					logger::warn("[DynamicHDT] The save's name is not a plain file name: DynamicHDT state not saved.");
-					break;
-				}
-				std::ofstream ofs(std::string(hdt::dhdt::kSaveFolder) + *fileName, std::ios::out);
-				if (ofs && ofs.is_open()) {
-					ofs << data.str();
-				}
+			// Without DynamicHDT's script installed, its overrides were never loaded, so an empty state here does not
+			// mean the player removed them: keep this save's side file instead of deleting it.
+			const auto overrideManager = hdt::Override::OverrideManager::GetSingleton();
+			if (!overrideManager->isActive())
+				break;
+
+			const auto fileName = hdt::dhdt::sideFileName(static_cast<const char*>(a_msg->data), a_msg->dataLen, false);
+			if (!fileName) {
+				logger::warn("[DynamicHDT] The save's name is not a plain file name: DynamicHDT state not saved.");
+				break;
+			}
+
+			std::string error;
+			switch (hdt::dhdt::saveSideFile(std::string(hdt::dhdt::kSaveFolder), *fileName, overrideManager->Serialize().str(), error)) {
+			case hdt::dhdt::SideFileWrite::Written:
+				logger::info("[DynamicHDT] State saved to {}.", *fileName);
+				break;
+			case hdt::dhdt::SideFileWrite::Removed:
+				logger::info("[DynamicHDT] No state left: {} removed.", *fileName);
+				break;
+			case hdt::dhdt::SideFileWrite::Untouched:
+				break;
+			case hdt::dhdt::SideFileWrite::Failed:
+				logger::error("[DynamicHDT] State not saved to {}: {}", *fileName, error);
+				break;
 			}
 		}
 		break;

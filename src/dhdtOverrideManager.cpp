@@ -24,6 +24,11 @@ bool checkPapyrusExtension()
 	return true;
 }
 
+bool hdt::Override::OverrideManager::isActive()
+{
+	return checkPapyrusExtension();
+}
+
 std::string hdt::Override::OverrideManager::queryOverrideData()
 {
 	std::string console_print("[DynamicHDT] -- Querying existing override data...\n");
