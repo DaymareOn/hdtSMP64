@@ -1,6 +1,6 @@
 # validator_tests - the project's headless doctest suite. Covers the XML reader stream contract, the validator's
-# inert-<bone> warning, the text format of DynamicHDT's .dhdt side file, the DynamicHDT.LockTranslation bone helper,
-# the physics substep schedule, and the registry of translation locks.
+# inert-<bone> warning, the text format of DynamicHDT's .dhdt side file, the DynamicHDT.LockTranslation bone helper, the
+# physics substep schedule, and the registry of translation locks.
 #
 # Built only when BUILD_VALIDATOR_TESTS is ON (a dev/CI tool, never packaged). The targets under test are
 # game-independent: XmlReader.cpp needs only the XmlInspector headers and Bullet's header-inline math types, the
@@ -18,11 +18,15 @@ find_package(doctest CONFIG REQUIRED)
 
 add_executable(
 	validator_tests
-	"${CMAKE_CURRENT_SOURCE_DIR}/main.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/test_xmlreader.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/test_inert_bones.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/test_translation_lock.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/test_substep_schedule.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/test_dhdt_file.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/test_xmlreader.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/test_inert_bones.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/test_translation_lock.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/test_substep_schedule.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/test_dhdt_file.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/test_translation_lock_registry.cpp"
-	"${SOURCE_DIR}/XmlReader.cpp" "${SOURCE_DIR}/Validator/Utils/hdtTemplateDefaults.cpp")
+	"${SOURCE_DIR}/XmlReader.cpp"
+	"${SOURCE_DIR}/Validator/Utils/hdtTemplateDefaults.cpp")
 
 target_compile_features(validator_tests PRIVATE cxx_std_20)
 target_include_directories(validator_tests PRIVATE "${SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}" ${BULLET_INCLUDE_DIRS})
