@@ -10,8 +10,11 @@
 
 #include "hdtStringUtils.h"
 
-#include <shlwapi.h>
 #include <windows.h>
+
+// shlwapi.h uses types windows.h declares, so it stays in its own include block after it: clang-format sorts each
+// block alphabetically.
+#include <shlwapi.h>
 
 #include <cstdint>
 #include <cstring>
