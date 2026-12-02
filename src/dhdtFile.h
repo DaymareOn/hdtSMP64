@@ -7,7 +7,9 @@
 //
 // Overrides section (the file's start): one header line per actor, `%08X <count>` (form ID in hexadecimal, number of
 // overrides), followed by `count` lines `<original physics file>\t<override physics file>`.
+// Translation-locks section (after it, optional): see formatTranslationLocks.
 
+#include "dhdtTranslationLockRegistry.h"
 #include "hdtStringUtils.h"
 
 #include <windows.h>
@@ -16,6 +18,8 @@
 // block alphabetically.
 #include <shlwapi.h>
 
+#include <algorithm>
+#include <charconv>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -220,5 +224,135 @@ namespace hdt::dhdt
 			}
 		}
 		return entries;
+	}
+
+	/// The first word of the line that opens the translation-locks section. A reader that knows only the overrides
+	/// section stops there (the line is not an actor header) and keeps the overrides it read.
+	constexpr std::string_view kLocksSectionMarker = "#locks";
+	/// The locks section's format version, written after the marker; a section of another version is not read.
+	constexpr std::string_view kLocksSectionVersion = "v1";
+
+	/// The translation-locks section of a side file: the line `#locks v1`, then one line per lock,
+	/// `%08X\t<axes>\t<bone name>` (form ID in hexadecimal; the letters X, Y, Z of the locked axes, in that order; the
+	/// bone name as recorded, lower-case). Locks of an actor `isLive` rejects are left out (an actor that no longer
+	/// exists keeps no lock). Empty when no lock is written, so a save with no lock writes no marker.
+	template <class IsLive>
+	std::string formatTranslationLocks(const TranslationLockRegistry& locks, IsLive&& isLive)
+	{
+		std::string lines;
+		locks.forEach([&](uint32_t actorFormID, const std::string& boneName, TranslationLockAxes axes) {
+			if (!isLive(actorFormID))
+				return;
+			std::string letters;
+			for (int axis = 0; axis < 3; ++axis) {
+				if (axes.locked(axis))
+					letters += static_cast<char>('X' + axis);
+			}
+			lines += std::format("{:08X}\t{}\t{}\n", actorFormID, letters, boneName);
+		});
+		if (lines.empty())
+			return lines;
+		return std::format("{} {}\n", kLocksSectionMarker, kLocksSectionVersion) + lines;
+	}
+
+	/// One translation lock read back from a side file.
+	struct LockEntry
+	{
+		uint32_t actorFormID;
+		std::string boneName;
+		TranslationLockAxes axes;
+
+		bool operator==(const LockEntry&) const = default;
+	};
+
+	/// Everything a side file holds, as read by parseSideFile.
+	struct SideFileContents
+	{
+		std::vector<OverrideEntry> overrides;
+		std::vector<LockEntry> locks;
+		/// Lock lines that were not read (malformed, bad axes or bone name), and whether the locks section had a version
+		/// this reader does not know (then no lock is read). Both are for the log.
+		size_t droppedLockLines = 0;
+		bool unknownLocksVersion = false;
+	};
+
+	/// One lock line, `%08X\t<axes>\t<bone name>`: nothing when the form ID is not hexadecimal, the axes are not a
+	/// non-empty run of X, Y, Z in that order without repeats, or the name is not a valid bone name. A trailing `\r`
+	/// (a file edited on Windows) is ignored.
+	inline std::optional<LockEntry> parseLockLine(std::string_view line)
+	{
+		if (!line.empty() && line.back() == '\r')
+			line.remove_suffix(1);
+
+		const auto firstTab = line.find('\t');
+		const auto secondTab = firstTab == std::string_view::npos ? firstTab : line.find('\t', firstTab + 1);
+		if (secondTab == std::string_view::npos)
+			return std::nullopt;
+
+		const std::string_view formIDText = line.substr(0, firstTab);
+		const std::string_view axesText = line.substr(firstTab + 1, secondTab - firstTab - 1);
+		const std::string_view boneName = line.substr(secondTab + 1);
+
+		uint32_t actorFormID = 0;
+		const auto [end, ec] = std::from_chars(formIDText.data(), formIDText.data() + formIDText.size(), actorFormID, 16);
+		if (formIDText.empty() || ec != std::errc() || end != formIDText.data() + formIDText.size())
+			return std::nullopt;
+
+		TranslationLockAxes axes;
+		int lastAxis = -1;
+		for (const char letter : axesText) {
+			const int axis = letter - 'X';
+			if (axis <= lastAxis || axis > 2)
+				return std::nullopt;
+			(axis == 0 ? axes.x : (axis == 1 ? axes.y : axes.z)) = true;
+			lastAxis = axis;
+		}
+		if (!axes.any() || !isValidBoneName(boneName))
+			return std::nullopt;
+
+		return LockEntry{ actorFormID, std::string(boneName), axes };
+	}
+
+	/// Reads a whole side file: the overrides section up to the locks marker line (parseOverrides, with its own
+	/// stopping rules), then the locks section, whose bad lines are dropped one by one. Both sections are read before
+	/// anything is applied, and a malformed overrides section does not hide the locks. A file without a locks section
+	/// (written before translation locks were saved) gives its overrides and no lock.
+	inline SideFileContents parseSideFile(std::istream& in)
+	{
+		SideFileContents contents;
+		std::string overridesText;
+		std::string line;
+		bool inLocks = false;
+		while (std::getline(in, line)) {
+			if (!inLocks) {
+				std::string_view word(line);
+				word = word.substr(0, word.find(' '));
+				if (word != kLocksSectionMarker) {
+					overridesText += line + "\n";
+					continue;
+				}
+				inLocks = true;
+				std::string_view version(line);
+				version.remove_prefix(std::min(version.size(), kLocksSectionMarker.size() + 1));
+				if (!version.empty() && version.back() == '\r')
+					version.remove_suffix(1);
+				if (version != kLocksSectionVersion) {
+					contents.unknownLocksVersion = true;
+					break;
+				}
+				continue;
+			}
+
+			if (line.empty() || line == "\r")
+				continue;
+			if (auto entry = parseLockLine(line))
+				contents.locks.push_back(std::move(*entry));
+			else
+				++contents.droppedLockLines;
+		}
+
+		std::istringstream overrides(overridesText);
+		contents.overrides = parseOverrides(overrides);
+		return contents;
 	}
 }

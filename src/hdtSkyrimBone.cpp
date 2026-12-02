@@ -71,6 +71,10 @@ namespace hdt
 			m_rig.setAngularVelocity(angVel);
 			m_rig.setInterpolationLinearVelocity(linVel);
 			m_rig.setInterpolationAngularVelocity(angVel);
+		} else if (m_translationLock.any()) {
+			// Dynamic bone under DynamicHDT.LockTranslation: drive its node to the skeleton's position on the locked axes.
+			driveTranslationLock(m_rig, m_rigToLocal, m_currentTransform.asTransform().getOrigin(), m_translationLock,
+				timeStep, SkyrimPhysicsWorld::get()->frameTick());
 		}
 		//else
 		//{

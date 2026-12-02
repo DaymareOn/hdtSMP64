@@ -649,6 +649,8 @@ void MessageHandler(SKSE::MessagingInterface::Message* a_msg)
 	switch (a_msg->type) {
 	case SKSE::MessagingInterface::kInputLoaded:
 		Events::Register();
+		// A deleted actor loses its translation locks.
+		RE::ScriptEventSourceHolder::GetSingleton()->AddEventSink<RE::TESFormDeleteEvent>(hdt::Override::OverrideManager::GetSingleton());
 		break;
 	case SKSE::MessagingInterface::kSaveGame:
 		{
@@ -686,8 +688,12 @@ void MessageHandler(SKSE::MessagingInterface::Message* a_msg)
 		break;
 	case SKSE::MessagingInterface::kNewGame:
 		{
+			// Forget the deletions noted in the game being left, then note those of the new game.
+			hdt::Override::OverrideManager::GetSingleton()->setDeleteEventsHandled(false);
+			hdt::Override::OverrideManager::GetSingleton()->setDeleteEventsHandled(true);
 			auto guard = hdt::ActorManager::instance()->lockGuard();
 			hdt::Override::OverrideManager::GetSingleton()->clearState();
+			hdt::ActorManager::instance()->reapplyTranslationLocks();
 		}
 		break;
 	case SKSE::MessagingInterface::kPreLoadGame:
@@ -695,22 +701,26 @@ void MessageHandler(SKSE::MessagingInterface::Message* a_msg)
 			// The loaded game starts from no DynamicHDT state, whatever the previous game had and whether or not this
 			// save has a side file. Only the ActorManager mutex is held: Deserialize rebuilds physics, which takes the
 			// simulation mutex itself.
+			const auto overrideManager = hdt::Override::OverrideManager::GetSingleton();
+			overrideManager->setDeleteEventsHandled(false);
 			auto guard = hdt::ActorManager::instance()->lockGuard();
-			hdt::Override::OverrideManager::GetSingleton()->clearState();
+			overrideManager->clearState();
 
 			const auto fileName = hdt::dhdt::sideFileName(static_cast<const char*>(a_msg->data), a_msg->dataLen, true);
 			if (!fileName) {
 				logger::warn("[DynamicHDT] The save's name is not a plain file name: no DynamicHDT state loaded.");
-				break;
-			}
-
-			std::ifstream ifs(std::string(hdt::dhdt::kSaveFolder) + *fileName, std::ios::in);
-			if (ifs && ifs.is_open()) {
+			} else if (std::ifstream ifs(std::string(hdt::dhdt::kSaveFolder) + *fileName, std::ios::in); ifs && ifs.is_open()) {
 				std::stringstream data;
 				data << ifs.rdbuf();
-				hdt::Override::OverrideManager::GetSingleton()->Deserialize(data);
+				overrideManager->Deserialize(data);
 			}
+
+			// Bones that outlive the load (rebuilt ones get their locks as they are built) take the loaded locks.
+			hdt::ActorManager::instance()->reapplyTranslationLocks();
 		}
+		break;
+	case SKSE::MessagingInterface::kPostLoadGame:
+		hdt::Override::OverrideManager::GetSingleton()->setDeleteEventsHandled(true);
 		break;
 	case SKSE::MessagingInterface::kPostPostLoad:
 		{
