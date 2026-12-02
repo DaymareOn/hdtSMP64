@@ -224,3 +224,47 @@ TEST_CASE("saving with no DynamicHDT state left removes the older side file of t
 	CHECK(hdt::dhdt::saveSideFile(folder.path, "Quicksave.dhdt", "", error) == hdt::dhdt::SideFileWrite::Untouched);
 	CHECK_FALSE(std::filesystem::exists(folder.path / "Quicksave.dhdt"));
 }
+
+TEST_CASE("the side-file folder is created when it does not exist yet")
+{
+	TempFolder folder;
+	const auto saves = folder.path / "hdtOverrideSaves";
+	REQUIRE_FALSE(std::filesystem::exists(saves));
+
+	std::string error;
+	CHECK(hdt::dhdt::saveSideFile(saves, "Save1.dhdt", "00000014 1\na.xml\tb.xml\n", error) ==
+		  hdt::dhdt::SideFileWrite::Written);
+	CHECK(readFile(saves / "Save1.dhdt") == "00000014 1\na.xml\tb.xml\n");
+}
+
+TEST_CASE("a side file that cannot be replaced is kept whole, and no temporary file is left behind")
+{
+	// A read-only side file stands for any failure to replace it: the old state must survive intact, never truncated.
+	TempFolder folder;
+	const auto path = folder.path / "Save1.dhdt";
+	writeFile(path, "00000014 1\nold.xml\tolder.xml\n");
+	// Windows marks a file read-only only when every write permission is removed.
+	using std::filesystem::perms;
+	std::filesystem::permissions(path, perms::owner_write | perms::group_write | perms::others_write,
+		std::filesystem::perm_options::remove);
+	REQUIRE_FALSE(std::ofstream(path, std::ios::app).is_open());
+
+	std::string error;
+	CHECK(hdt::dhdt::saveSideFile(folder.path, "Save1.dhdt", "00000014 1\na.xml\tb.xml\n", error) ==
+		  hdt::dhdt::SideFileWrite::Failed);
+	CHECK_FALSE(error.empty());
+	CHECK(readFile(path) == "00000014 1\nold.xml\tolder.xml\n");
+	CHECK(std::distance(std::filesystem::directory_iterator(folder.path), std::filesystem::directory_iterator()) == 1);
+}
+
+TEST_CASE("a successful save leaves only the side file in the folder")
+{
+	TempFolder folder;
+	std::string error;
+	REQUIRE(hdt::dhdt::saveSideFile(folder.path, "Save1.dhdt", "00000014 1\na.xml\tb.xml\n", error) ==
+			hdt::dhdt::SideFileWrite::Written);
+	REQUIRE(hdt::dhdt::saveSideFile(folder.path, "Save1.dhdt", "00000015 1\nc.xml\td.xml\n", error) ==
+			hdt::dhdt::SideFileWrite::Written);
+	CHECK(readFile(folder.path / "Save1.dhdt") == "00000015 1\nc.xml\td.xml\n");
+	CHECK(std::distance(std::filesystem::directory_iterator(folder.path), std::filesystem::directory_iterator()) == 1);
+}

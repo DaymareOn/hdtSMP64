@@ -1,8 +1,9 @@
 #pragma once
 
-// The text format of DynamicHDT's side file, `<save name>.dhdt` in kSaveFolder, which keeps DynamicHDT's state next to
-// each saved game (written at kSaveGame, read at kPreLoadGame, main.cpp). Game-independent so the format is tested
-// headlessly (tests/validator/test_dhdt_file.cpp); OverrideManager turns the parsed entries into game actions.
+// DynamicHDT's side file, `<save name>.dhdt` in kSaveFolder, which keeps DynamicHDT's state next to each saved game
+// (written at kSaveGame, read at kPreLoadGame, main.cpp): its name, its text format and how it is saved.
+// Game-independent so all of it is tested headlessly (tests/validator/test_dhdt_file.cpp); OverrideManager turns the
+// parsed entries into game actions.
 //
 // Overrides section (the file's start): one header line per actor, `%08X <count>` (form ID in hexadecimal, number of
 // overrides), followed by `count` lines `<original physics file>\t<override physics file>`.
@@ -31,6 +32,8 @@ namespace hdt::dhdt
 	constexpr std::string_view kSaveFolder = "Data/SKSE/Plugins/hdtOverrideSaves/";
 	/// Extension of a side file; the stem is the save's name.
 	constexpr std::string_view kFileExtension = ".dhdt";
+	/// Extension added to a side file's name while it is being written, before it replaces the side file.
+	constexpr std::string_view kTemporaryExtension = ".tmp";
 	/// Extension of a saved game, which SKSE appends to the save's name at kPreLoadGame and not at kSaveGame.
 	constexpr std::string_view kSaveGameExtension = ".ess";
 	/// An absolute folder that isPlainFileName joins a name to, so that Windows judges the name alone, whatever the
@@ -99,8 +102,10 @@ namespace hdt::dhdt
 	/// Saves DynamicHDT's state `text` in the side file `fileName` inside `folder`, when the game saves.
 	/// - Empty state: deletes the side file of that name, if there is one. Quicksaves and autosaves reuse their
 	///   names, so an older side file left in place would bring its overrides back when this save is loaded.
-	/// - Any other state: writes the state to the side file, replacing the older one.
-	/// On failure, `error` says why.
+	/// - Any other state: creates `folder` if it is missing, writes the state to a temporary file next to the side
+	///   file, then renames the temporary file over the side file. The side file is therefore always the older one or
+	///   the new one, never half written.
+	/// On failure, the older side file is kept as it was, no temporary file stays behind, and `error` says why.
 	inline SideFileWrite saveSideFile(const std::filesystem::path& folder, const std::string& fileName,
 		const std::string& text, std::string& error)
 	{
@@ -115,10 +120,31 @@ namespace hdt::dhdt
 			return removed ? SideFileWrite::Removed : SideFileWrite::Untouched;
 		}
 
-		std::ofstream out(path, std::ios::out);
-		out << text;
-		if (!out) {
-			error = "cannot write " + PathToUtf8(path);
+		std::error_code ec;
+		std::filesystem::create_directories(folder, ec);
+		if (ec) {
+			error = "cannot create " + PathToUtf8(folder) + ": " + ec.message();
+			return SideFileWrite::Failed;
+		}
+
+		// Write a temporary file, then rename it over the side file: a write that fails half-way, or a crash, leaves
+		// the previous side file whole instead of truncated.
+		auto temporary = path;
+		temporary += kTemporaryExtension;
+		{
+			std::ofstream out(temporary, std::ios::out | std::ios::trunc);
+			out << text;
+			out.close();
+			if (!out) {
+				std::filesystem::remove(temporary, ec);
+				error = "cannot write " + PathToUtf8(temporary);
+				return SideFileWrite::Failed;
+			}
+		}
+		std::filesystem::rename(temporary, path, ec);
+		if (ec) {
+			error = "cannot replace " + PathToUtf8(path) + ": " + ec.message();
+			std::filesystem::remove(temporary, ec);
 			return SideFileWrite::Failed;
 		}
 		return SideFileWrite::Written;
