@@ -105,7 +105,9 @@ namespace hdt::dhdt
 	/// - Any other state: creates `folder` if it is missing, writes the state to a temporary file next to the side
 	///   file, then renames the temporary file over the side file. The side file is therefore always the older one or
 	///   the new one, never half written.
-	/// On failure, the older side file is kept as it was, no temporary file stays behind, and `error` says why.
+	/// On failure, the older side file is kept as it was, the temporary file is deleted when Windows allows it, and
+	/// `error` says why. If the game stops between the write and the rename, the temporary file stays, and the next
+	/// save of that name overwrites it.
 	inline SideFileWrite saveSideFile(const std::filesystem::path& folder, const std::string& fileName,
 		const std::string& text, std::string& error)
 	{

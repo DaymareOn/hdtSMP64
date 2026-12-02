@@ -257,6 +257,35 @@ TEST_CASE("a side file that cannot be replaced is kept whole, and no temporary f
 	CHECK(std::distance(std::filesystem::directory_iterator(folder.path), std::filesystem::directory_iterator()) == 1);
 }
 
+TEST_CASE("the side file is replaced in one step: a write that cannot complete leaves the old one untouched")
+{
+	// A folder in the way of the temporary file makes its write fail. Writing straight into the side file would succeed
+	// here, so only a write that goes through the temporary file and a rename gives Failed with the old text intact.
+	TempFolder folder;
+	const auto path = folder.path / "Save1.dhdt";
+	writeFile(path, "00000014 1\nold.xml\tolder.xml\n");
+	std::filesystem::create_directory(folder.path / "Save1.dhdt.tmp");
+
+	std::string error;
+	CHECK(hdt::dhdt::saveSideFile(folder.path, "Save1.dhdt", "00000014 1\na.xml\tb.xml\n", error) ==
+		  hdt::dhdt::SideFileWrite::Failed);
+	CHECK_FALSE(error.empty());
+	CHECK(readFile(path) == "00000014 1\nold.xml\tolder.xml\n");
+}
+
+TEST_CASE("a side-file folder that cannot be created fails the save without writing anything")
+{
+	TempFolder folder;
+	const auto notAFolder = folder.path / "hdtOverrideSaves";
+	writeFile(notAFolder, "a file where the folder should be");
+
+	std::string error;
+	CHECK(hdt::dhdt::saveSideFile(notAFolder, "Save1.dhdt", "00000014 1\na.xml\tb.xml\n", error) ==
+		  hdt::dhdt::SideFileWrite::Failed);
+	CHECK_FALSE(error.empty());
+	CHECK(readFile(notAFolder) == "a file where the folder should be");
+}
+
 TEST_CASE("a successful save leaves only the side file in the folder")
 {
 	TempFolder folder;
