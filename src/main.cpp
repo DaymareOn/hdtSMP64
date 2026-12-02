@@ -7,6 +7,7 @@
 #include "Validator/hdtAssetValidator.h"
 #include "WeatherManager.h"
 #include "config.h"
+#include "dhdtFile.h"
 #include "dhdtOverrideManager.h"
 #include "dhdtPapyrusFunctions.h"
 #include "hdtSkyrimPhysicsWorld.h"
@@ -651,22 +652,59 @@ void MessageHandler(SKSE::MessagingInterface::Message* a_msg)
 		break;
 	case SKSE::MessagingInterface::kSaveGame:
 		{
-			auto data = hdt::Override::OverrideManager::GetSingleton()->Serialize();
-			if (!data.str().empty()) {
-				std::string save_name = reinterpret_cast<char*>(a_msg->data);
-				std::ofstream ofs("Data/SKSE/Plugins/hdtOverrideSaves/" + save_name + ".dhdt", std::ios::out);
-				if (ofs && ofs.is_open()) {
-					ofs << data.str();
-				}
+			// Scripts change DynamicHDT's state on their own threads while holding the ActorManager mutex, so the save
+			// reads that state while holding the same mutex.
+			auto guard = hdt::ActorManager::instance()->lockGuard();
+
+			// Without DynamicHDT's script installed, its overrides were never loaded, so an empty state here does not
+			// mean the player removed them: keep this save's side file instead of deleting it.
+			const auto overrideManager = hdt::Override::OverrideManager::GetSingleton();
+			if (!overrideManager->isActive())
+				break;
+
+			const auto fileName = hdt::dhdt::sideFileName(static_cast<const char*>(a_msg->data), a_msg->dataLen, false);
+			if (!fileName) {
+				logger::warn("[DynamicHDT] The save's name is not a plain file name: DynamicHDT state not saved.");
+				break;
 			}
+
+			std::string error;
+			switch (hdt::dhdt::saveSideFile(std::string(hdt::dhdt::kSaveFolder), *fileName, overrideManager->Serialize().str(), error)) {
+			case hdt::dhdt::SideFileWrite::Written:
+				logger::info("[DynamicHDT] State saved to {}.", *fileName);
+				break;
+			case hdt::dhdt::SideFileWrite::Removed:
+				logger::info("[DynamicHDT] No state left: {} removed.", *fileName);
+				break;
+			case hdt::dhdt::SideFileWrite::Untouched:
+				break;
+			case hdt::dhdt::SideFileWrite::Failed:
+				logger::error("[DynamicHDT] State not saved to {}: {}", *fileName, error);
+				break;
+			}
+		}
+		break;
+	case SKSE::MessagingInterface::kNewGame:
+		{
+			auto guard = hdt::ActorManager::instance()->lockGuard();
+			hdt::Override::OverrideManager::GetSingleton()->clearState();
 		}
 		break;
 	case SKSE::MessagingInterface::kPreLoadGame:
 		{
-			std::string save_name = reinterpret_cast<char*>(a_msg->data);
-			save_name = save_name.substr(0, save_name.find_last_of("."));
+			// The loaded game starts from no DynamicHDT state, whatever the previous game had and whether or not this
+			// save has a side file. Only the ActorManager mutex is held: Deserialize rebuilds physics, which takes the
+			// simulation mutex itself.
+			auto guard = hdt::ActorManager::instance()->lockGuard();
+			hdt::Override::OverrideManager::GetSingleton()->clearState();
 
-			std::ifstream ifs("Data/SKSE/Plugins/hdtOverrideSaves/" + save_name + ".dhdt", std::ios::in);
+			const auto fileName = hdt::dhdt::sideFileName(static_cast<const char*>(a_msg->data), a_msg->dataLen, true);
+			if (!fileName) {
+				logger::warn("[DynamicHDT] The save's name is not a plain file name: no DynamicHDT state loaded.");
+				break;
+			}
+
+			std::ifstream ifs(std::string(hdt::dhdt::kSaveFolder) + *fileName, std::ios::in);
 			if (ifs && ifs.is_open()) {
 				std::stringstream data;
 				data << ifs.rdbuf();

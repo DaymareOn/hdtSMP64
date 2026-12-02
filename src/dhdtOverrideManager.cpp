@@ -1,4 +1,5 @@
 #include "dhdtOverrideManager.h"
+#include "dhdtFile.h"
 #include <dhdtPapyrusFunctions.h>
 
 using namespace hdt::Override;
@@ -21,6 +22,16 @@ bool checkPapyrusExtension()
 	ifs.close();
 	g_hasPapyrusExtension = true;
 	return true;
+}
+
+bool hdt::Override::OverrideManager::isActive()
+{
+	return checkPapyrusExtension();
+}
+
+void hdt::Override::OverrideManager::clearState()
+{
+	m_ActorPhysicsFileSwapList.clear();
 }
 
 std::string hdt::Override::OverrideManager::queryOverrideData()
@@ -69,22 +80,7 @@ std::stringstream hdt::Override::OverrideManager::Serialize()
 	if (!checkPapyrusExtension())
 		return data_stream;
 
-	for (const auto& [formID, overrides] : m_ActorPhysicsFileSwapList) {
-		auto count = std::ranges::count_if(overrides, [](const auto& p) { return !p.second.empty(); });
-
-		if (count == 0)
-			continue;
-
-		data_stream << std::format("{:08X} {}\n", formID, count);
-
-		for (const auto& [orig, override_path] : overrides) {
-			if (override_path.empty())
-				continue;
-
-			data_stream << orig << "\t" << override_path << std::endl;
-		}
-	}
-
+	data_stream << dhdt::formatOverrides(m_ActorPhysicsFileSwapList);
 	return data_stream;
 }
 
@@ -93,31 +89,9 @@ void hdt::Override::OverrideManager::Deserialize(std::stringstream& data_stream)
 	if (!checkPapyrusExtension())
 		return;
 
-	m_ActorPhysicsFileSwapList.clear();
 	try {
-		std::string line;
-		while (std::getline(data_stream, line)) {
-			if (line.empty())
-				continue;
-
-			std::istringstream header(line);
-			uint32_t actor_formID = 0, override_size = 0;
-			header >> std::hex >> actor_formID >> std::dec >> override_size;
-			if (header.fail())
-				return;
-
-			for (auto i = 0u; i < override_size; ++i) {
-				std::string pathLine;
-				if (!std::getline(data_stream, pathLine))
-					return;
-
-				auto tabPos = pathLine.find('\t');
-				if (tabPos == std::string::npos)
-					return;
-
-				hdt::papyrus::impl::SwapPhysicsFileImpl(actor_formID, pathLine.substr(0, tabPos), pathLine.substr(tabPos + 1), true, false);
-			}
-		}
+		for (const auto& entry : dhdt::parseOverrides(data_stream))
+			hdt::papyrus::impl::SwapPhysicsFileImpl(entry.actorFormID, entry.originalFile, entry.overrideFile, true, false);
 	} catch (std::exception& e) {
 		RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] ERROR! -- Failed parsing override data.");
 		RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] Error(): {}\nWhat():\n\t{}", typeid(e).name(), e.what());
