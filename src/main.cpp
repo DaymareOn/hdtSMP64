@@ -654,8 +654,12 @@ void MessageHandler(SKSE::MessagingInterface::Message* a_msg)
 		{
 			auto data = hdt::Override::OverrideManager::GetSingleton()->Serialize();
 			if (!data.str().empty()) {
-				std::string save_name = reinterpret_cast<char*>(a_msg->data);
-				std::ofstream ofs(std::string(hdt::dhdt::kSaveFolder) + save_name + std::string(hdt::dhdt::kFileExtension), std::ios::out);
+				const auto fileName = hdt::dhdt::sideFileName(static_cast<const char*>(a_msg->data), a_msg->dataLen, false);
+				if (!fileName) {
+					logger::warn("[DynamicHDT] The save's name is not a plain file name: DynamicHDT state not saved.");
+					break;
+				}
+				std::ofstream ofs(std::string(hdt::dhdt::kSaveFolder) + *fileName, std::ios::out);
 				if (ofs && ofs.is_open()) {
 					ofs << data.str();
 				}
@@ -664,10 +668,13 @@ void MessageHandler(SKSE::MessagingInterface::Message* a_msg)
 		break;
 	case SKSE::MessagingInterface::kPreLoadGame:
 		{
-			std::string save_name = reinterpret_cast<char*>(a_msg->data);
-			save_name = save_name.substr(0, save_name.find_last_of("."));
+			const auto fileName = hdt::dhdt::sideFileName(static_cast<const char*>(a_msg->data), a_msg->dataLen, true);
+			if (!fileName) {
+				logger::warn("[DynamicHDT] The save's name is not a plain file name: no DynamicHDT state loaded.");
+				break;
+			}
 
-			std::ifstream ifs(std::string(hdt::dhdt::kSaveFolder) + save_name + std::string(hdt::dhdt::kFileExtension), std::ios::in);
+			std::ifstream ifs(std::string(hdt::dhdt::kSaveFolder) + *fileName, std::ios::in);
 			if (ifs && ifs.is_open()) {
 				std::stringstream data;
 				data << ifs.rdbuf();

@@ -31,7 +31,8 @@ endif()
 # platform/std surface.
 target_precompile_headers(validator_tests PRIVATE test_pch.h)
 
-target_link_libraries(validator_tests PRIVATE pugixml::pugixml doctest::doctest ${BULLET_LIBRARIES})
+# Shlwapi: PathGetCharTypeA, which dhdtFile.h's file-name check calls.
+target_link_libraries(validator_tests PRIVATE pugixml::pugixml doctest::doctest ${BULLET_LIBRARIES} Shlwapi)
 
 # CTest entry: running the exe with no args runs the whole doctest suite and exits non-zero on failure.
 add_test(NAME validator_tests COMMAND validator_tests)

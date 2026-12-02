@@ -5,6 +5,8 @@
 
 #include <doctest/doctest.h>
 
+#include <cstring>
+#include <optional>
 #include <sstream>
 
 namespace
@@ -68,6 +70,71 @@ TEST_CASE("formatting then parsing gives back every override of several actors")
 	for (const auto& entry : parse(hdt::dhdt::formatOverrides(overrides)))
 		readBack[entry.actorFormID][entry.originalFile] = entry.overrideFile;
 	CHECK(readBack == overrides);
+}
+
+TEST_CASE("a save's side file is named after the save, the same at save and at load")
+{
+	// kSaveGame passes the name without extension, kPreLoadGame with the save's ".ess".
+	const std::string name = "Save12_A1B2C3D4_0_4C796469_Whiterun_000123_20261201101500_7_1";
+	const auto atSave = hdt::dhdt::sideFileName(name.c_str(), static_cast<uint32_t>(name.size()), false);
+	const auto atLoad = hdt::dhdt::sideFileName((name + ".ess").c_str(), static_cast<uint32_t>(name.size() + 4), true);
+	REQUIRE(atSave.has_value());
+	CHECK(*atSave == name + ".dhdt");
+	CHECK(atLoad == atSave);
+	CHECK(hdt::dhdt::sideFileName("Quicksave.ESS", 13, true) == std::optional<std::string>("Quicksave.dhdt"));
+}
+
+TEST_CASE("a save whose own name ends in .ess keeps its side file")
+{
+	// Saved as "foo.ess", loaded as "foo.ess.ess": only the extension SKSE adds at load is removed.
+	const auto atSave = hdt::dhdt::sideFileName("foo.ess", 7, false);
+	CHECK(atSave == std::optional<std::string>("foo.ess.dhdt"));
+	CHECK(hdt::dhdt::sideFileName("foo.ess.ess", 11, true) == atSave);
+}
+
+TEST_CASE("a save name with dots inside or at the end keeps its side file")
+{
+	CHECK(hdt::dhdt::sideFileName("Wait... what", 12, false) == std::optional<std::string>("Wait... what.dhdt"));
+	CHECK(hdt::dhdt::sideFileName("Wait... what.ess", 16, true) == std::optional<std::string>("Wait... what.dhdt"));
+	CHECK(hdt::dhdt::sideFileName("Hmm...", 6, false) == std::optional<std::string>("Hmm....dhdt"));
+}
+
+TEST_CASE("a save name that is not a plain file name gets no side file")
+{
+	for (const char* name : { "", ".", "..", ".ess", "..\\..\\Skyrim", "../x", "a/b", "a\\b", "C:x", "a*b", "a?b", "a\"b",
+			 "a<b", "a>b", "a|b", "tab\there" }) {
+		CAPTURE(name);
+		CHECK_FALSE(hdt::dhdt::sideFileName(name, static_cast<uint32_t>(std::strlen(name)), true).has_value());
+	}
+	CHECK_FALSE(hdt::dhdt::sideFileName(nullptr, 0, false).has_value());
+}
+
+TEST_CASE("the save name ends at the message length even without a terminating NUL")
+{
+	const char unterminated[] = { 'A', 'B', 'C', 'X', 'Y' };
+	CHECK(hdt::dhdt::sideFileName(unterminated, 3, false) == std::optional<std::string>("ABC.dhdt"));
+	CHECK(hdt::dhdt::sideFileName("ABC\0DEF", 8, false) == std::optional<std::string>("ABC.dhdt"));
+}
+
+// Device names (CON, COM1…) are left out: whether Windows opens them as a device inside a folder depends on the
+// Windows version, and isPlainFileName follows the running one.
+TEST_CASE("isPlainFileName accepts ordinary names and refuses what Windows would not open as one file")
+{
+	// 200 characters fit in one path under the probe folder; 300 do not.
+	const std::string longName(200, 'n');
+	const std::string tooLongName(300, 'n');
+
+	// "\xC9t\xE9" is "Été" in the ANSI code page the game's narrow file names use.
+	for (const char* name : { "a.txt", "Save 1.dhdt", "Wait... what.dhdt", "CONSOLE.dhdt", "COM10", "\xC9t\xE9.dhdt", "space ok",
+			 "a.b.c", longName.c_str() }) {
+		CAPTURE(name);
+		CHECK(hdt::dhdt::isPlainFileName(name));
+	}
+	for (const char* name : { "", ".", "..", "a.", "a ", "a. ", "x/y", "x\\y", "x:y", "a*b", "a?b", "a\"b", "a<b", "a>b",
+			 "a|b", "nul\x01.x", "bell\a", "unit\x1F.x", tooLongName.c_str() }) {
+		CAPTURE(name);
+		CHECK_FALSE(hdt::dhdt::isPlainFileName(name));
+	}
 }
 
 TEST_CASE("reading stops at the first malformed line and keeps what came before")

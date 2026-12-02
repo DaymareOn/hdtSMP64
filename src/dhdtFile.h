@@ -7,9 +7,16 @@
 // Overrides section (the file's start): one header line per actor, `%08X <count>` (form ID in hexadecimal, number of
 // overrides), followed by `count` lines `<original physics file>\t<override physics file>`.
 
+#include "hdtStringUtils.h"
+
+#include <windows.h>
+#include <shlwapi.h>
+
 #include <cstdint>
+#include <cstring>
 #include <format>
 #include <istream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -22,6 +29,61 @@ namespace hdt::dhdt
 	constexpr std::string_view kSaveFolder = "Data/SKSE/Plugins/hdtOverrideSaves/";
 	/// Extension of a side file; the stem is the save's name.
 	constexpr std::string_view kFileExtension = ".dhdt";
+	/// Extension of a saved game, which SKSE appends to the save's name at kPreLoadGame and not at kSaveGame.
+	constexpr std::string_view kSaveGameExtension = ".ess";
+	/// An absolute folder that isPlainFileName joins a name to, so that Windows judges the name alone, whatever the
+	/// game's working directory is. Nothing is read or written there.
+	constexpr std::string_view kNameProbeFolder = "C:\\dhdt-name-probe\\";
+
+	/// True when Windows opens `name` as that one file inside a folder. Windows itself decides, through two of its
+	/// documented functions:
+	/// - every character must be one the shell accepts in a long file name, and not a path separator or a wildcard
+	///   (PathGetCharTypeA): this refuses \ / : * ? " < > | and control characters;
+	/// - the path of `name` inside kNameProbeFolder must come back unchanged from Windows' own path normalization
+	///   (GetFullPathNameA): this refuses "." and "..", a name Windows would cut its trailing dots or spaces from, and
+	///   a name the running Windows opens as a device (CON, COM1… on the versions that still reserve them inside a
+	///   folder).
+	/// A name too long for one path (MAX_PATH) is refused too.
+	inline bool isPlainFileName(std::string_view name)
+	{
+		if (name.empty())
+			return false;
+		for (const char c : name) {
+			const UINT type = PathGetCharTypeA(static_cast<unsigned char>(c));
+			if (!(type & GCT_LFNCHAR) || (type & (GCT_SEPARATOR | GCT_WILD)))
+				return false;
+		}
+
+		const std::string probe = std::string(kNameProbeFolder) + std::string(name);
+		char full[MAX_PATH];
+		const DWORD length = GetFullPathNameA(probe.c_str(), MAX_PATH, full, nullptr);
+		return length == probe.size() && probe == full;
+	}
+
+	/// The side file's name for the save SKSE names in a kSaveGame message, or in a kPreLoadGame message when `atLoad`
+	/// (`data`, `dataLen` bytes): the text before the first NUL within those bytes, at load without its trailing
+	/// kSaveGameExtension (any case), followed by kFileExtension. So a save gets the same side file when it is saved and
+	/// when it is loaded, even a save whose own name ends in ".ess". Nothing is returned when the stem is empty, "." or
+	/// "..", or when the result is not a plain file name (isPlainFileName): the name comes from the game and is joined
+	/// to a folder path, so such a save gets no side file rather than one elsewhere.
+	inline std::optional<std::string> sideFileName(const char* data, uint32_t dataLen, bool atLoad)
+	{
+		if (!data)
+			return std::nullopt;
+
+		std::string stem(data, strnlen(data, dataLen));
+		if (atLoad && stem.size() >= kSaveGameExtension.size() &&
+			ToLowerAscii(stem.substr(stem.size() - kSaveGameExtension.size())) == kSaveGameExtension)
+			stem.resize(stem.size() - kSaveGameExtension.size());
+
+		if (stem.empty() || stem == "." || stem == "..")
+			return std::nullopt;
+
+		std::string fileName = stem + std::string(kFileExtension);
+		if (!isPlainFileName(fileName))
+			return std::nullopt;
+		return fileName;
+	}
 
 	/// Per actor form ID, the physics-file overrides: original file → override file. An empty override is a removed
 	/// one and is not written.

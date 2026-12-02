@@ -314,7 +314,9 @@ target_link_libraries(
 			TBB::tbb
 			pugixml::pugixml
 			miniz::miniz
-			nifly)
+			nifly
+			# PathGetCharTypeA, which the DynamicHDT side file's name check (dhdtFile.h) calls.
+			Shlwapi)
 
 target_precompile_headers("${PROJECT_NAME}" PRIVATE "${SOURCE_DIR}/PCH.h")
 
