@@ -680,8 +680,20 @@ void MessageHandler(SKSE::MessagingInterface::Message* a_msg)
 			}
 		}
 		break;
+	case SKSE::MessagingInterface::kNewGame:
+		{
+			auto guard = hdt::ActorManager::instance()->lockGuard();
+			hdt::Override::OverrideManager::GetSingleton()->clearState();
+		}
+		break;
 	case SKSE::MessagingInterface::kPreLoadGame:
 		{
+			// The loaded game starts from no DynamicHDT state, whatever the previous game had and whether or not this
+			// save has a side file. Only the ActorManager mutex is held: Deserialize rebuilds physics, which takes the
+			// simulation mutex itself.
+			auto guard = hdt::ActorManager::instance()->lockGuard();
+			hdt::Override::OverrideManager::GetSingleton()->clearState();
+
 			const auto fileName = hdt::dhdt::sideFileName(static_cast<const char*>(a_msg->data), a_msg->dataLen, true);
 			if (!fileName) {
 				logger::warn("[DynamicHDT] The save's name is not a plain file name: no DynamicHDT state loaded.");

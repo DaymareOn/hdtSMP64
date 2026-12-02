@@ -29,6 +29,11 @@ bool hdt::Override::OverrideManager::isActive()
 	return checkPapyrusExtension();
 }
 
+void hdt::Override::OverrideManager::clearState()
+{
+	m_ActorPhysicsFileSwapList.clear();
+}
+
 std::string hdt::Override::OverrideManager::queryOverrideData()
 {
 	std::string console_print("[DynamicHDT] -- Querying existing override data...\n");
@@ -84,7 +89,6 @@ void hdt::Override::OverrideManager::Deserialize(std::stringstream& data_stream)
 	if (!checkPapyrusExtension())
 		return;
 
-	m_ActorPhysicsFileSwapList.clear();
 	try {
 		for (const auto& entry : dhdt::parseOverrides(data_stream))
 			hdt::papyrus::impl::SwapPhysicsFileImpl(entry.actorFormID, entry.originalFile, entry.overrideFile, true, false);
