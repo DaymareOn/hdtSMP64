@@ -50,6 +50,12 @@ namespace hdt
 		std::vector<uint32_t> vertexBones;  ///< vertexCount x 4 indices into skinBones.
 		std::vector<float> vertexWeights;   ///< vertexCount x 4 skin weights, matching vertexBones.
 		std::vector<float> vertexFlexible;  ///< Per vertex: the skin weight its simulated bones hold.
+		/**
+		 * @brief The collision tree's nodes that hold colliders, three values each: first collider, collider count, and 1 when
+		 *        the node's whole subtree is kinematic. A collision pass keeps one result, the deepest, per pair of such nodes.
+		 */
+		std::vector<uint32_t> triangleGroups;
+		std::vector<uint32_t> vertexGroups;  ///< As triangleGroups, for the per-vertex colliders.
 	};
 
 	/**

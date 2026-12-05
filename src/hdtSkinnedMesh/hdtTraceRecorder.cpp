@@ -338,6 +338,10 @@ namespace hdt
 			writeFloats(a_writer, a_mesh.vertexWeights);
 			a_writer.Key("vertexFlexible");
 			writeFloats(a_writer, a_mesh.vertexFlexible);
+			a_writer.Key("triangleGroups");
+			writeIndices(a_writer, a_mesh.triangleGroups);
+			a_writer.Key("vertexGroups");
+			writeIndices(a_writer, a_mesh.vertexGroups);
 			a_writer.EndObject();
 		}
 	}

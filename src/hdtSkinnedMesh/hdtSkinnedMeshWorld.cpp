@@ -53,6 +53,14 @@ namespace hdt
 			}
 		}
 
+		void traceColliderGroups(const ColliderTree& a_node, const Collider* a_first, std::vector<uint32_t>& a_groups)
+		{
+			if (a_node.numCollider)
+				a_groups.insert(a_groups.end(), { static_cast<uint32_t>(a_node.cbuf - a_first), a_node.numCollider, a_node.isKinematic ? 1u : 0u });
+			for (const ColliderTree& child : a_node.children)
+				traceColliderGroups(child, a_first, a_groups);
+		}
+
 		TraceMesh describeTraceMesh(SkinnedMeshBody& a_body, const SkinnedMeshSystem* a_system, uint32_t a_systemIndex, const std::vector<RE::BSTSmartPointer<SkinnedMeshBone>>& a_systemBones)
 		{
 			TraceMesh mesh;
@@ -85,6 +93,7 @@ namespace hdt
 				mesh.penetration = triangleShape->m_shapeProp.penetration;
 				for (const Collider& collider : triangleShape->m_colliders)
 					mesh.triangles.insert(mesh.triangles.end(), { collider.vertices[0], collider.vertices[1], collider.vertices[2] });
+				traceColliderGroups(triangleShape->m_tree, triangleShape->m_colliders.data(), mesh.triangleGroups);
 				if (vertexShape)
 					mesh.vertexMargin = vertexShape->m_shapeProp.margin;
 			} else if (vertexShape) {
@@ -93,6 +102,7 @@ namespace hdt
 			if (vertexShape) {
 				for (const Collider& collider : vertexShape->m_colliders)
 					mesh.vertices.push_back(collider.vertex);
+				traceColliderGroups(vertexShape->m_tree, vertexShape->m_colliders.data(), mesh.vertexGroups);
 			}
 			return mesh;
 		}

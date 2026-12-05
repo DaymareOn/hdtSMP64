@@ -317,6 +317,7 @@ TEST_CASE("meshes: a system's meshes are recorded with their vertices each step 
 	body.vertexBones = { 0, 1, 0, 0, 1, 0, 0, 0 };
 	body.vertexWeights = { 0.75f, 0.25f, 0, 0, 1, 0, 0, 0 };
 	body.vertexFlexible = { 0.75f, 0 };
+	body.triangleGroups = { 0, 1, 0 };
 	hdt::TraceMesh other;
 	other.name = "Elsewhere";
 	other.system = &otherSystem;
@@ -350,6 +351,9 @@ TEST_CASE("meshes: a system's meshes are recorded with their vertices each step 
 	CHECK(mesh["vertexBones"][4].GetUint() == 1);
 	CHECK(mesh["vertexWeights"][1].GetDouble() == doctest::Approx(0.25));
 	CHECK(mesh["vertexFlexible"][0].GetDouble() == doctest::Approx(0.75));
+	REQUIRE(mesh["triangleGroups"].Size() == 3);
+	CHECK(mesh["triangleGroups"][1].GetUint() == 1);
+	CHECK(mesh["vertexGroups"].Size() == 0);
 
 	const auto bin = readBin("t_meshes");
 	const uint64_t stepBytes = stepRecordBytes(1, 2);
