@@ -2,6 +2,7 @@
 #include "hdtBoneScaleConstraint.h"
 #include "hdtDispatcher.h"
 #include "hdtSkinnedMeshAlgorithm.h"
+#include "hdtSkinnedMeshShape.h"
 #include "hdtSkyrimPhysicsWorld.h"
 #include "hdtSkyrimSystem.h"
 #include <algorithm>
@@ -24,6 +25,67 @@ namespace hdt
 			logger::info("Physics simulation is using {} threads", concurrency);
 
 			return concurrency;
+		}
+
+		std::vector<std::string> traceStrings(const auto& a_values)
+		{
+			std::vector<std::string> strings;
+			for (const RE::BSFixedString& value : a_values)
+				strings.emplace_back(value.c_str());
+			std::sort(strings.begin(), strings.end());
+			return strings;
+		}
+
+		const char* traceSharedScope(const SkinnedMeshBody& a_body)
+		{
+			const auto* body = dynamic_cast<const SkyrimBody*>(&a_body);
+			if (!body)
+				return "public";
+			switch (body->m_shared) {
+			case SkyrimBody::SharedType::SHARED_INTERNAL:
+				return "internal";
+			case SkyrimBody::SharedType::SHARED_EXTERNAL:
+				return "external";
+			case SkyrimBody::SharedType::SHARED_PRIVATE:
+				return "private";
+			default:
+				return "public";
+			}
+		}
+
+		TraceMesh describeTraceMesh(SkinnedMeshBody& a_body, const SkinnedMeshSystem* a_system, uint32_t a_systemIndex, const std::vector<RE::BSTSmartPointer<SkinnedMeshBone>>& a_systemBones)
+		{
+			TraceMesh mesh;
+			mesh.name = a_body.m_name.c_str();
+			mesh.system = a_system;
+			mesh.systemIndex = a_systemIndex;
+			mesh.shared = traceSharedScope(a_body);
+			for (const auto& bone : a_systemBones)
+				mesh.systemBodies.push_back(&bone->m_rig);
+			mesh.tags = traceStrings(a_body.m_tags);
+			mesh.canCollideWithTags = traceStrings(a_body.m_canCollideWithTags);
+			mesh.noCollideWithTags = traceStrings(a_body.m_noCollideWithTags);
+			mesh.positions = reinterpret_cast<const float*>(a_body.m_vpos.data());
+			mesh.vertexCount = static_cast<uint32_t>(a_body.m_vpos.size());
+			if (!a_body.m_shape)
+				return mesh;
+			PerVertexShape* vertexShape = a_body.m_shape->asPerVertexShape();
+			if (PerTriangleShape* triangleShape = a_body.m_shape->asPerTriangleShape()) {
+				mesh.perTriangle = true;
+				mesh.margin = triangleShape->m_shapeProp.margin;
+				mesh.penetration = triangleShape->m_shapeProp.penetration;
+				for (const Collider& collider : triangleShape->m_colliders)
+					mesh.triangles.insert(mesh.triangles.end(), { collider.vertices[0], collider.vertices[1], collider.vertices[2] });
+				if (vertexShape)
+					mesh.vertexMargin = vertexShape->m_shapeProp.margin;
+			} else if (vertexShape) {
+				mesh.margin = vertexShape->m_shapeProp.margin;
+			}
+			if (vertexShape) {
+				for (const Collider& collider : vertexShape->m_colliders)
+					mesh.vertices.push_back(collider.vertex);
+			}
+			return mesh;
 		}
 	}
 
@@ -109,6 +171,8 @@ namespace hdt
 		if (idx == m_systems.end())
 			return;
 
+		m_trace.removeSystem(system);
+
 		for (auto i : system->m_constraintGroups)
 			for (auto j : i->m_constraints)
 				if (j->m_constraint)
@@ -156,9 +220,13 @@ namespace hdt
 				m_trace.stop();
 			} else {
 				std::vector<RE::BSTSmartPointer<SkinnedMeshBone>> bones;
-				for (auto& system : m_systems)
-					bones.insert(bones.end(), system->m_bones.begin(), system->m_bones.end());
-				m_trace.begin(request, std::move(bones), m_constraints, getSolverInfo(), m_gravity);
+				std::vector<TraceMesh> meshes;
+				for (uint32_t i = 0; i < m_systems.size(); ++i) {
+					bones.insert(bones.end(), m_systems[i]->m_bones.begin(), m_systems[i]->m_bones.end());
+					for (auto& body : m_systems[i]->m_meshes)
+						meshes.push_back(describeTraceMesh(*body, m_systems[i].get(), i, m_systems[i]->m_bones));
+				}
+				m_trace.begin(request, std::move(bones), m_constraints, getSolverInfo(), m_gravity, std::move(meshes));
 			}
 		}
 		m_trace.beginFrame(m_traceFrameOffset);
@@ -462,6 +530,7 @@ namespace hdt
 		}
 
 		btDiscreteDynamicsWorldMt::solveConstraints(solverInfo);
+		m_trace.recordContacts(m_dispatcher1);
 
 		// the HDT manifolds are still recreated every frame, clear to prevent stale data.
 		static_cast<CollisionDispatcher*>(m_dispatcher1)->clearAllManifold();

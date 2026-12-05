@@ -53,6 +53,7 @@ namespace repro
 		btAlignedObjectArray<btTypedConstraint*> constraints;
 		btContactSolverInfo solverInfo;
 		btVector3 gravity{ 0, 0, -9.8f };
+		std::vector<hdt::TraceMesh> meshes;
 
 		bool begin(hdt::TraceRecorder& a_recorder, const char* a_name, const char* a_filter, uint32_t a_steps)
 		{
@@ -60,11 +61,11 @@ namespace repro
 			request.name = a_name;
 			request.filter = a_filter;
 			request.steps = a_steps;
-			return a_recorder.begin(request, bones, constraints, solverInfo, gravity);
+			return a_recorder.begin(request, bones, constraints, solverInfo, gravity, meshes);
 		}
 	};
 
-	inline uint64_t stepRecordBytes(size_t a_bodies) { return 24 + a_bodies * (26 + 13) * sizeof(float); }
+	inline uint64_t stepRecordBytes(size_t a_bodies, size_t a_meshVertices = 0) { return 24 + a_bodies * (26 + 13) * sizeof(float) + sizeof(uint32_t) + a_meshVertices * 4 * sizeof(float); }
 
 	inline void step(hdt::TraceRecorder& a_recorder)
 	{
