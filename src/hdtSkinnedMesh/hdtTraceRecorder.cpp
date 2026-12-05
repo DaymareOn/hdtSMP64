@@ -248,7 +248,6 @@ namespace hdt
 			return result.empty() ? std::string("trace") : result;
 		}
 
-
 		void writeFloats(std::ofstream& a_out, const float* a_values, size_t a_count)
 		{
 			a_out.write(reinterpret_cast<const char*>(a_values), static_cast<std::streamsize>(a_count * sizeof(float)));
