@@ -548,6 +548,10 @@ jobs:
     concurrency:
       group: nexus-beta-channel
       cancel-in-progress: false
+    env:
+      NEXUS_GAME: skyrimspecialedition
+      NEXUS_MOD_ID: "57339"
+      BETA_FILE_NAME: FSMP Beta
 
     steps:
       - name: Check this build is the newest
@@ -579,9 +583,6 @@ jobs:
         if: steps.newest.outputs.ready == 'true'
         env:
           NEXUSMODS_API_KEY: ${{ secrets.NEXUSMODS_API_KEY }}
-          NEXUS_GAME: skyrimspecialedition
-          NEXUS_MOD_ID: "57339"
-          BETA_FILE_NAME: FSMP Beta
         shell: python
         run: |
           import json, os, urllib.request
@@ -608,13 +609,14 @@ jobs:
           mod_uid = get_json(f"games/{os.environ['NEXUS_GAME']}/mods/{os.environ['NEXUS_MOD_ID']}")["data"]["id"]
           files = get_json(f"mods/{mod_uid}/files")["data"]["mod_files"]
           matches = [f for f in files if f.get("is_active") and f.get("name", "").casefold() == name.casefold()]
-          if len(matches) != 1:
-              active = ", ".join(repr(f.get("name")) for f in files if f.get("is_active")) or "none"
-              print(f"::notice::Found {len(matches)} active Nexus files named {name!r} (active: {active}), so nothing was uploaded. "
-                    f"Upload the first beta by hand as an Optional file named {name!r}; later betas are added to it automatically.")
+          if len(matches) > 1:
+              print(f"::warning::Found {len(matches)} active Nexus files named {name!r}, so nothing was uploaded. Archive all but one of them.")
               set_output(ready="false")
-          else:
+          elif matches:
               set_output(ready="true", file_id=matches[0]["id"])
+          else:
+              print(f"::notice::No active Nexus file is named {name!r} yet, so this upload creates it.")
+              set_output(ready="true", file_id="")
 
       - name: Download the packaged zip
         if: steps.channel.outputs.ready == 'true'
@@ -622,17 +624,23 @@ jobs:
         with:
           name: FSMP-${{ needs.prepare.outputs.tag_version }}
 
+      - name: Install BUTR.NexusUploader
+        if: steps.channel.outputs.ready == 'true'
+        run: dotnet tool install -g BUTR.NexusUploader --version 4.0.0
+
+      # unex rather than Nexus-Mods/upload-action, because only unex can create the file when it doesn't exist yet.
       - name: Upload to the FSMP Beta file on Nexus
         if: steps.channel.outputs.ready == 'true'
-        uses: Nexus-Mods/upload-action@c96019556046053aa26044b44396cd38929daf23 # v1.0.0-beta.10
-        with:
-          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
-          file_id: ${{ steps.channel.outputs.file_id }}
-          filename: FSMP-${{ needs.prepare.outputs.tag_version }}.zip
-          version: ${{ needs.prepare.outputs.display_version }}
-          display_name: FSMP Beta
-          description: "Newest FSMP build: usually a beta, or the latest stable release until the next beta. Install this or the main file, not both. Changes: https://github.com/${{ github.repository }}/releases/tag/v${{ needs.prepare.outputs.tag_version }}"
-          category: optional
-          archive_existing_version: true
-          primary_mod_manager_download: false
-          update_mod_version: false
+        env:
+          UNEX_APIKEY: ${{ secrets.NEXUSMODS_API_KEY }}
+          UNEX_FILEDESCRIPTION: "Newest FSMP build: usually a beta, or the latest stable release until the next beta. Install this or the main file, not both. Changes: https://github.com/${{ github.repository }}/releases/tag/v${{ needs.prepare.outputs.tag_version }}"
+          FILE_ID: ${{ steps.channel.outputs.file_id }}
+          VERSION: ${{ needs.prepare.outputs.display_version }}
+          ARCHIVE: FSMP-${{ needs.prepare.outputs.tag_version }}.zip
+        run: |
+          FILE_ID_ARGS=()
+          if [ -n "$FILE_ID" ]; then
+            FILE_ID_ARGS=(--file-id "$FILE_ID" --archive-existing true)
+          fi
+          unex upload "$NEXUS_MOD_ID" "$ARCHIVE" --game "$NEXUS_GAME" --file-name "$BETA_FILE_NAME" --version "$VERSION" \
+            --category optional --no-version-update true --set-main-vortex false "${FILE_ID_ARGS[@]}"
