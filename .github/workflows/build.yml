@@ -494,6 +494,8 @@ jobs:
         with:
           # vX.Y.Z for master, vX.Y.Z-beta.N for betas, vX.Y.Z-{branch}-{short_sha} for other branches
           tag_name: v${{ needs.prepare.outputs.tag_version }}
+          # Without this, the tag lands on the default branch (dev) instead of the commit that was built.
+          target_commitish: ${{ github.sha }}
           name: FSMP v${{ needs.prepare.outputs.tag_version }}
           body_path: release-notes.md
           files: "FSMP-${{ needs.prepare.outputs.tag_version }}.zip"
