@@ -38,6 +38,18 @@ namespace hdt
 		std::vector<uint32_t> vertices;    ///< Vertex index of each per-vertex collider.
 		const float* positions = nullptr;  ///< vertexCount x float[4]: posed position and margin multiplier.
 		uint32_t vertexCount = 0;
+
+		/** @brief A bone the mesh is skinned to, as the collision merge credits contacts to it. */
+		struct SkinBone
+		{
+			std::string name;
+			float weightThreshold = 0;
+			bool kinematic = false;
+		};
+		std::vector<SkinBone> skinBones;
+		std::vector<uint32_t> vertexBones;  ///< vertexCount x 4 indices into skinBones.
+		std::vector<float> vertexWeights;   ///< vertexCount x 4 skin weights, matching vertexBones.
+		std::vector<float> vertexFlexible;  ///< Per vertex: the skin weight its simulated bones hold.
 	};
 
 	/**

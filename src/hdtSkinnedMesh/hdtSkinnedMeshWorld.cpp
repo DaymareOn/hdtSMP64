@@ -67,6 +67,15 @@ namespace hdt
 			mesh.noCollideWithTags = traceStrings(a_body.m_noCollideWithTags);
 			mesh.positions = reinterpret_cast<const float*>(a_body.m_vpos.data());
 			mesh.vertexCount = static_cast<uint32_t>(a_body.m_vpos.size());
+			for (const SkinnedMeshBody::SkinnedBone& bone : a_body.m_skinnedBones)
+				mesh.skinBones.push_back({ bone.ptr ? bone.ptr->m_name.c_str() : "", bone.weightThreshold, bone.isKinematic });
+			for (Vertex& vertex : a_body.m_vertices) {
+				for (int influence = 0; influence < static_cast<int>(std::size(vertex.m_weight)); ++influence) {
+					mesh.vertexBones.push_back(vertex.getBoneIdx(influence));
+					mesh.vertexWeights.push_back(vertex.m_weight[influence]);
+				}
+				mesh.vertexFlexible.push_back(a_body.flexible(vertex));
+			}
 			if (!a_body.m_shape)
 				return mesh;
 			PerVertexShape* vertexShape = a_body.m_shape->asPerVertexShape();

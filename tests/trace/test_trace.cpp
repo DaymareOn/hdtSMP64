@@ -313,6 +313,10 @@ TEST_CASE("meshes: a system's meshes are recorded with their vertices each step 
 	body.triangles = { 0, 1, 0 };
 	body.positions = &skirtVertices[0][0];
 	body.vertexCount = 2;
+	body.skinBones = { { "Skirt", 0.25f, false }, { "Pelvis", 0.0f, true } };
+	body.vertexBones = { 0, 1, 0, 0, 1, 0, 0, 0 };
+	body.vertexWeights = { 0.75f, 0.25f, 0, 0, 1, 0, 0, 0 };
+	body.vertexFlexible = { 0.75f, 0 };
 	hdt::TraceMesh other;
 	other.name = "Elsewhere";
 	other.system = &otherSystem;
@@ -338,6 +342,14 @@ TEST_CASE("meshes: a system's meshes are recorded with their vertices each step 
 	CHECK(std::string(mesh["noCollideWithTags"][0].GetString()) == "skC2");
 	CHECK(mesh["triangles"].Size() == 3);
 	CHECK(mesh["vertexCount"].GetUint() == 2);
+	REQUIRE(mesh["skinBones"].Size() == 2);
+	CHECK(std::string(mesh["skinBones"][0]["name"].GetString()) == "Skirt");
+	CHECK(mesh["skinBones"][0]["weightThreshold"].GetDouble() == doctest::Approx(0.25));
+	CHECK(mesh["skinBones"][1]["kinematic"].GetBool());
+	REQUIRE(mesh["vertexBones"].Size() == 8);
+	CHECK(mesh["vertexBones"][4].GetUint() == 1);
+	CHECK(mesh["vertexWeights"][1].GetDouble() == doctest::Approx(0.25));
+	CHECK(mesh["vertexFlexible"][0].GetDouble() == doctest::Approx(0.75));
 
 	const auto bin = readBin("t_meshes");
 	const uint64_t stepBytes = stepRecordBytes(1, 2);

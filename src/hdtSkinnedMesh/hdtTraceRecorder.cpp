@@ -280,6 +280,14 @@ namespace hdt
 			a_writer.EndArray();
 		}
 
+		void writeFloats(Writer& a_writer, const std::vector<float>& a_values)
+		{
+			a_writer.StartArray();
+			for (float value : a_values)
+				a_writer.Double(value);
+			a_writer.EndArray();
+		}
+
 		void writeMesh(Writer& a_writer, const TraceMesh& a_mesh)
 		{
 			a_writer.StartObject();
@@ -311,6 +319,25 @@ namespace hdt
 			writeIndices(a_writer, a_mesh.triangles);
 			a_writer.Key("vertices");
 			writeIndices(a_writer, a_mesh.vertices);
+			a_writer.Key("skinBones");
+			a_writer.StartArray();
+			for (const TraceMesh::SkinBone& bone : a_mesh.skinBones) {
+				a_writer.StartObject();
+				a_writer.Key("name");
+				a_writer.String(bone.name.c_str());
+				a_writer.Key("weightThreshold");
+				a_writer.Double(bone.weightThreshold);
+				a_writer.Key("kinematic");
+				a_writer.Bool(bone.kinematic);
+				a_writer.EndObject();
+			}
+			a_writer.EndArray();
+			a_writer.Key("vertexBones");
+			writeIndices(a_writer, a_mesh.vertexBones);
+			a_writer.Key("vertexWeights");
+			writeFloats(a_writer, a_mesh.vertexWeights);
+			a_writer.Key("vertexFlexible");
+			writeFloats(a_writer, a_mesh.vertexFlexible);
 			a_writer.EndObject();
 		}
 	}
@@ -713,7 +740,7 @@ namespace hdt
 		writer.Key("stepOrder");
 		writer.String("stepHeader, pre for every body, post for every body, contacts, vertices of every mesh; repeated per step. The file may end inside a record: trust stepsRecorded, not the file size");
 		writer.Key("contacts");
-		writer.String("uint32 count, then per contact: int32 bodyA, int32 bodyB (-1 when not recorded), float32[15]: pointOnB(3) normalOnB(3) distance appliedImpulse combinedFriction velocityOfBodyAAtPoint(3) velocityOfBodyBAtPoint(3)");
+		writer.String("uint32 count, then per contact: int32 bodyA, int32 bodyB (-1 when not recorded), float32[15]: pointOnB(3) normalOnB(3) distance appliedImpulse (0 unless solverMode warm-starts) combinedFriction velocityOfBodyAAtPoint(3) velocityOfBodyBAtPoint(3)");
 		writer.Key("meshVertices");
 		writer.String("per mesh, vertexCount x float32[4]: position(3) marginMultiplier(1), as the step's collision detection posed them");
 		writer.Key("forces");
