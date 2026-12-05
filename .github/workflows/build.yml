@@ -129,7 +129,11 @@ jobs:
           SUBJECTS=$(git log --no-merges --format=%s "$RANGE")
           BODIES=$(git log --no-merges --format=%b "$RANGE")
           IFS=. read -r MAJOR MINOR PATCH <<< "${LATEST_STABLE:-0.0.0}"
+          HAS_BREAKING=false
           if grep -qE '^[a-z]+(\([^)]*\))?!:' <<< "$SUBJECTS" || grep -qE '^BREAKING[ -]CHANGE:' <<< "$BODIES"; then
+            HAS_BREAKING=true
+          fi
+          if [ "$HAS_BREAKING" == "true" ]; then
             NEXT_VERSION="$((MAJOR + 1)).0.0"
           elif grep -qE '^feat(\([^)]*\))?:' <<< "$SUBJECTS"; then
             NEXT_VERSION="${MAJOR}.$((MINOR + 1)).0"
@@ -164,7 +168,7 @@ jobs:
             BUILD_INFO=""
             DISPLAY_VERSION="$NEW_VERSION"
             CHANGELOG_FROM="$LATEST_STABLE_TAG"
-            if [ "$SHIPPABLE" -gt 0 ] || [ "$NEXT_VERSION" == "$BASE_VERSION" ]; then
+            if [ "$SHIPPABLE" -gt 0 ] || [ "$HAS_BREAKING" == "true" ] || [ "$NEXT_VERSION" == "$BASE_VERSION" ]; then
               IS_NEW_VERSION=true
             else
               echo "::notice::Nothing to release: since ${LATEST_STABLE_TAG}, master has only commits matching MAINTENANCE_PATTERN. Any other commit, or a higher version in CMakeLists.txt, releases v${NEXT_VERSION}."
@@ -568,6 +572,7 @@ jobs:
     steps:
       - name: Check this build is the newest for the file
         id: newest
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE: ${{ needs.prepare.outputs.tag_version }}
