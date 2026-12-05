@@ -467,7 +467,12 @@ jobs:
                 RANGE="${CHANGELOG_FROM}..HEAD"
               fi
               CHANGES=$(git log --no-merges --format='- %s' "$RANGE" | grep -vE '^- (docs|style|test|ci|chore|build)(\(|:)' || true)
-              BREAKING=$(grep -E '^- [a-z]+(\([^)]*\))?!:' <<< "$CHANGES" || true)
+              BREAKING=$(git log --no-merges --format='%H' "$RANGE" | while read -r sha; do
+                if git log -1 --format=%s "$sha" | grep -qE '^[a-z]+(\([^)]*\))?!:' ||
+                   git log -1 --format=%b "$sha" | grep -qE '^BREAKING[ -]CHANGE:'; then
+                  git log -1 --format='- %s' "$sha"
+                fi
+              done)
               echo
               echo "Beta of the upcoming v${NEW_VERSION}. Betas can change or break behaviour from one build to the next."
               if [ -n "$BREAKING" ]; then
@@ -539,15 +544,37 @@ jobs:
        github.ref_name == 'master' &&
        needs.prepare.outputs.is_new_version == 'true')
     runs-on: ubuntu-latest
+    # Beta and master runs can finish together; one queue plus the newest-tag check below stops an older build landing last.
+    concurrency:
+      group: nexus-beta-channel
+      cancel-in-progress: false
 
     steps:
-      - name: Check the beta channel is set up
+      - name: Check the beta channel is set up and this build is the newest
         id: channel
         env:
           BETA_FILE_GROUP_ID: ${{ secrets.NEXUSMODS_BETA_FILE_GROUP_ID }}
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ needs.prepare.outputs.tag_version }}
         run: |
           if [ -z "$BETA_FILE_GROUP_ID" ]; then
             echo "::notice::NEXUSMODS_BETA_FILE_GROUP_ID is not set, so nothing was uploaded to the Nexus beta channel. Upload one beta to Nexus by hand as an Optional file, then save its file group ID (Files tab, API Info) in that secret."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Sort key that orders X.Y.Z after all of its X.Y.Z-beta.N builds.
+          sort_key() {
+            case "$1" in
+              *-beta.*) echo "${1%%-beta.*}.0.${1##*-beta.}" ;;
+              *) echo "$1.1.0" ;;
+            esac
+          }
+          NEWEST=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/v" --paginate --jq '.[].ref | sub("^refs/tags/v"; "")' |
+            grep -E '^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$' |
+            while read -r tag; do echo "$(sort_key "$tag") $tag"; done |
+            sort -V | tail -1 | cut -d' ' -f2)
+          if [ "$NEWEST" != "$CANDIDATE" ]; then
+            echo "::notice::v${NEWEST} is newer than v${CANDIDATE}, so the beta channel keeps v${NEWEST}."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
