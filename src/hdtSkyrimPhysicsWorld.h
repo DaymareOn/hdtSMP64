@@ -99,6 +99,8 @@ namespace hdt
 		float m_distanceForNoWind = 50.0f;     // how close to wind obstruction to fully block wind
 		float m_distanceForMaxWind = 3000.0f;  // how far to wind obstruction to not block wind
 
+		bool m_traceRequests = false;  // whether the step polls for a trace request file (config smp.traceRequests)
+
 	private:
 		SkyrimPhysicsWorld(void);
 		~SkyrimPhysicsWorld(void) noexcept;

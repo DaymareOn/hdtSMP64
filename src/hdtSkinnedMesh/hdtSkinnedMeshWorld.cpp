@@ -50,6 +50,7 @@ namespace hdt
 
 	SkinnedMeshWorld::~SkinnedMeshWorld()
 	{
+		m_trace.stop();
 		for (auto system : m_systems) {
 			for (int i = 0; i < system->m_meshes.size(); ++i)
 				removeCollisionObject(system->m_meshes[i].get());
@@ -112,16 +113,22 @@ namespace hdt
 
 		for (auto i : system->m_constraintGroups)
 			for (auto j : i->m_constraints)
-				if (j->m_constraint)
+				if (j->m_constraint) {
+					m_trace.constraintRemoved(j->m_constraint);
 					removeConstraint(j->m_constraint);
+				}
 
 		for (int i = 0; i < system->m_meshes.size(); ++i)
 			removeCollisionObject(system->m_meshes[i].get());
 		for (int i = 0; i < system->m_constraints.size(); ++i)
-			if (system->m_constraints[i]->m_constraint)
+			if (system->m_constraints[i]->m_constraint) {
+				m_trace.constraintRemoved(system->m_constraints[i]->m_constraint);
 				removeConstraint(system->m_constraints[i]->m_constraint);
-		for (int i = 0; i < system->m_bones.size(); ++i)
+			}
+		for (int i = 0; i < system->m_bones.size(); ++i) {
+			m_trace.bodyRemoved(system->m_bones[i]->m_rig);
 			removeRigidBody(&system->m_bones[i]->m_rig);
+		}
 
 		std::swap(*idx, m_systems.back());
 		m_systems.pop_back();
@@ -148,6 +155,31 @@ namespace hdt
 		}
 	}
 
+	void SkinnedMeshWorld::beginTraceIfRequested()
+	{
+		const auto* world = hdt::SkyrimPhysicsWorld::get();
+		m_trace.setWorldState(world->m_enableWind, m_windSpeed, m_windTime);
+		TraceRequest request;
+		if (world->m_traceRequests && m_trace.pollRequest(request)) {
+			if (request.stop) {
+				m_trace.stop();
+			} else {
+				std::vector<RE::BSTSmartPointer<SkinnedMeshBone>> bones;
+				for (auto& system : m_systems)
+					bones.insert(bones.end(), system->m_bones.begin(), system->m_bones.end());
+				m_trace.begin(request, std::move(bones), m_constraints, getSolverInfo(), m_gravity);
+			}
+		}
+		m_trace.beginFrame(m_traceFrameOffset, getSolverInfo());
+	}
+
+	void SkinnedMeshWorld::stepAndTrace(btScalar timeStep)
+	{
+		m_trace.recordPre(timeStep);
+		internalSingleStepSimulation(timeStep);
+		m_trace.recordPost();
+	}
+
 	int SkinnedMeshWorld::stepSimulation(btScalar remainingTimeStep, int, btScalar fixedTimeStep)
 	{
 		HDT_ZONE("hdtSMP64::StepSimulation");
@@ -156,8 +188,10 @@ namespace hdt
 		if (hdt::SkyrimPhysicsWorld::get()->m_enableWind)
 			applyWind(remainingTimeStep);
 
+		beginTraceIfRequested();
+
 		while (remainingTimeStep > fixedTimeStep) {
-			internalSingleStepSimulation(fixedTimeStep);
+			stepAndTrace(fixedTimeStep);
 			remainingTimeStep -= fixedTimeStep;
 		}
 
@@ -169,7 +203,7 @@ namespace hdt
 		// (appearing more stiff or damping differently at various framerates).
 		constexpr auto minPossiblePeriod = 1.0f / 300.0f;
 		if (remainingTimeStep > minPossiblePeriod)
-			internalSingleStepSimulation(remainingTimeStep);
+			stepAndTrace(remainingTimeStep);
 		clearForces();
 
 		_bodies.clear();
