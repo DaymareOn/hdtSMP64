@@ -173,13 +173,13 @@ TEST_CASE("header: a body leaving the world ends the trace")
 	Scene scene;
 	scene.bones = { makeBone("A", 1.0f), makeBone("B", 1.0f) };
 	hdt::TraceRecorder recorder;
-	REQUIRE(scene.begin(recorder, "t_removed", "A", 5));
+	REQUIRE(scene.begin(recorder, "t_body_removed", "A", 5));
 	step(recorder);
 	recorder.bodyRemoved(scene.bones[1]->m_rig);
 	CHECK(recorder.active());
 	recorder.bodyRemoved(scene.bones[0]->m_rig);
 	CHECK_FALSE(recorder.active());
-	const auto header = readHeader("t_removed");
+	const auto header = readHeader("t_body_removed");
 	REQUIRE(header.IsObject());
 	CHECK(header["stepsRecorded"].GetUint() == 1);
 	CHECK(std::string(header["ended"].GetString()) == "body removed");
