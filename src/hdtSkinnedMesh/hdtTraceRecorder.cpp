@@ -18,7 +18,7 @@ namespace hdt
 		const std::filesystem::path kTraceDirectory = "Data/SKSE/Plugins/hdtSMP64/trace";
 		const std::filesystem::path kRequestFile = kTraceDirectory / "request.json";
 		constexpr uint32_t kPollInterval = 30;
-		constexpr uint32_t kFormatVersion = 2;
+		constexpr uint32_t kFormatVersion = 1;
 		constexpr uint32_t kMaxTraceMinutes = 10;
 		constexpr uint32_t kStepsPerSecond = 60;
 		constexpr uint32_t kMaxSteps = kMaxTraceMinutes * 60 * kStepsPerSecond;
@@ -27,6 +27,7 @@ namespace hdt
 		constexpr uint32_t kPostFloatsPerBody = 13;
 		constexpr uint32_t kStepHeaderBytes = 4 + 4 + 12 + 4;
 		constexpr uint32_t kStepFlagWind = 1;
+		constexpr uint32_t kStepFlagState = 2;
 
 		/// Writes a NaN or infinite number as null; rapidjson's own Double writes nothing after the key, which breaks the JSON.
 		class Writer : public rapidjson::PrettyWriter<rapidjson::StringBuffer>
@@ -221,7 +222,7 @@ namespace hdt
 			a_writer.Double(a_constraint.getDamping());
 		}
 
-		void writeStiffSpring(Writer& a_writer, const StiffSpringConstraint& a_constraint)
+		void writeStiffSpring(Writer& a_writer, const StiffSpringConstraint& a_constraint, bool a_history)
 		{
 			a_writer.Key("type");
 			a_writer.String("stiffSpring");
@@ -235,8 +236,10 @@ namespace hdt
 			a_writer.Double(a_constraint.m_damping);
 			a_writer.Key("equilibrium");
 			a_writer.Double(a_constraint.m_equilibriumPoint);
-			a_writer.Key("oldDiff");
-			a_writer.Double(a_constraint.oldDiff());
+			if (a_history) {
+				a_writer.Key("oldDiff");
+				a_writer.Double(a_constraint.oldDiff());
+			}
 			a_writer.Key("rigToLocalA");
 			writeTransform(a_writer, a_constraint.m_boneA->m_rigToLocal);
 			a_writer.Key("rigToLocalB");
@@ -305,6 +308,42 @@ namespace hdt
 		uint64_t stepRecordBytes(size_t a_bodyCount)
 		{
 			return kStepHeaderBytes + a_bodyCount * (kPreFloatsPerBody + kPostFloatsPerBody) * sizeof(float);
+		}
+
+		std::string describeSolver(const btContactSolverInfo& a_info)
+		{
+			rapidjson::StringBuffer buffer;
+			Writer writer(buffer);
+			writeSolverInfo(writer, a_info);
+			return buffer.GetString();
+		}
+
+		/// Writes `a_key: [{index, value}]` for each entry whose description differs from a_state, updates a_state and
+		/// returns whether anything differed.
+		template <class Describe>
+		bool writeChanged(Writer& a_writer, const char* a_key, std::vector<std::string>& a_state, Describe a_describe)
+		{
+			bool open = false;
+			for (size_t i = 0; i < a_state.size(); ++i) {
+				std::string description = a_describe(i);
+				if (description == a_state[i])
+					continue;
+				if (!open) {
+					a_writer.Key(a_key);
+					a_writer.StartArray();
+					open = true;
+				}
+				a_writer.StartObject();
+				a_writer.Key("index");
+				a_writer.Uint(static_cast<unsigned>(i));
+				a_writer.Key("value");
+				a_writer.RawValue(description.c_str(), description.size(), rapidjson::kObjectType);
+				a_writer.EndObject();
+				a_state[i] = std::move(description);
+			}
+			if (open)
+				a_writer.EndArray();
+			return open;
 		}
 	}
 
@@ -474,9 +513,32 @@ namespace hdt
 	{
 		for (size_t i = 0; i < m_bones.size(); ++i)
 			m_bodiesJson.push_back(describeBody(*m_bones[i], m_boundary[i]));
-		for (btTypedConstraint* constraint : a_constraints)
-			m_constraintsJson.push_back(describeConstraint(*constraint));
+		for (btTypedConstraint* constraint : a_constraints) {
+			m_constraintsJson.push_back(describeConstraint(*constraint, true));
+			m_constraintState.push_back(describeConstraint(*constraint, false));
+		}
 		m_constraintCount = a_constraints.size();
+		m_constraints = a_constraints;
+		m_bodyState = m_bodiesJson;
+		m_solverState = describeSolver(m_solverInfo);
+	}
+
+	std::string TraceRecorder::collectChanges()
+	{
+		rapidjson::StringBuffer buffer;
+		Writer writer(buffer);
+		writer.StartObject();
+		bool changed = writeChanged(writer, "bodies", m_bodyState, [this](size_t a_index) { return describeBody(*m_bones[a_index], m_boundary[a_index]); });
+		changed |= writeChanged(writer, "constraints", m_constraintState, [this](size_t a_index) { return describeConstraint(*m_constraints[a_index], false); });
+		std::string solver = describeSolver(*m_frameSolverInfo);
+		if (solver != m_solverState) {
+			writer.Key("solver");
+			writer.RawValue(solver.c_str(), solver.size(), rapidjson::kObjectType);
+			m_solverState = std::move(solver);
+			changed = true;
+		}
+		writer.EndObject();
+		return changed ? std::string(buffer.GetString()) : std::string();
 	}
 
 	std::string TraceRecorder::describeBody(const SkinnedMeshBone& a_bone, bool a_boundary) const
@@ -487,7 +549,7 @@ namespace hdt
 		return buffer.GetString();
 	}
 
-	std::string TraceRecorder::describeConstraint(btTypedConstraint& a_constraint) const
+	std::string TraceRecorder::describeConstraint(btTypedConstraint& a_constraint, bool a_history) const
 	{
 		rapidjson::StringBuffer buffer;
 		Writer writer(buffer);
@@ -503,7 +565,7 @@ namespace hdt
 		else if (auto* cone = dynamic_cast<ConeTwistConstraint*>(&a_constraint))
 			writeConeTwist(writer, *cone);
 		else if (auto* spring = dynamic_cast<StiffSpringConstraint*>(&a_constraint))
-			writeStiffSpring(writer, *spring);
+			writeStiffSpring(writer, *spring, a_history);
 		else {
 			writer.Key("type");
 			writer.String("unknown");
@@ -517,12 +579,26 @@ namespace hdt
 		if (!m_active)
 			return;
 
-		const uint32_t flags = (m_windEnabled && !btFuzzyZero(m_windSpeed.length())) ? kStepFlagWind : 0;
+		// Scale, kinematic and solver changes land between frames, so the first step of a frame carries them.
+		std::string changes;
+		if (m_frameSolverInfo) {
+			changes = collectChanges();
+			m_frameSolverInfo = nullptr;
+		}
+
+		uint32_t flags = (m_windEnabled && !btFuzzyZero(m_windSpeed.length())) ? kStepFlagWind : 0;
+		if (!changes.empty())
+			flags |= kStepFlagState;
 		m_bin.write(reinterpret_cast<const char*>(&m_frame), sizeof(m_frame));
 		writeFloats(m_bin, &a_timeStep, 1);
 		const float offset[3] = { m_frameOffset.x(), m_frameOffset.y(), m_frameOffset.z() };
 		writeFloats(m_bin, offset, 3);
 		m_bin.write(reinterpret_cast<const char*>(&flags), sizeof(flags));
+		if (!changes.empty()) {
+			const auto size = static_cast<uint32_t>(changes.size());
+			m_bin.write(reinterpret_cast<const char*>(&size), sizeof(size));
+			m_bin.write(changes.data(), static_cast<std::streamsize>(changes.size()));
+		}
 
 		for (const auto& bone : m_bones) {
 			const btRigidBody& body = bone->m_rig;
@@ -580,6 +656,8 @@ namespace hdt
 		}
 		if (++m_stepsRecorded >= m_request.steps)
 			finish("complete");
+		else if (static_cast<uint64_t>(m_bin.tellp()) > kMaxTraceBytes)
+			finish("size limit");
 	}
 
 	void TraceRecorder::stop()
@@ -592,6 +670,12 @@ namespace hdt
 	{
 		if (m_active && m_bodyIndex.contains(&a_body))
 			finish("body removed");
+	}
+
+	void TraceRecorder::constraintRemoved(const btTypedConstraint* a_constraint)
+	{
+		if (m_active && std::find(m_constraints.begin(), m_constraints.end(), a_constraint) != m_constraints.end())
+			finish("constraint removed");
 	}
 
 	void TraceRecorder::finish(const char* a_reason)
@@ -618,6 +702,11 @@ namespace hdt
 		m_bodiesJson.clear();
 		m_constraintsJson.clear();
 		m_constraintCount = 0;
+		m_constraints.clear();
+		m_bodyState.clear();
+		m_constraintState.clear();
+		m_solverState.clear();
+		m_frameSolverInfo = nullptr;
 	}
 
 	bool TraceRecorder::writeHeader() const
@@ -652,7 +741,9 @@ namespace hdt
 		writer.Key("layout");
 		writer.StartObject();
 		writer.Key("stepHeader");
-		writer.String("uint32 frame, float32 timeStep, float32[3] frameOffset, uint32 flags (bit 0: wind was applied this frame)");
+		writer.String("uint32 frame, float32 timeStep, float32[3] frameOffset, uint32 flags (bit 0: wind was applied this frame; bit 1: a state block follows)");
+		writer.Key("state");
+		writer.String("uint32 byteCount, then UTF-8 JSON {bodies?, constraints?: [{index, value}], solver?}: each value replaces that body, constraint or the solver settings from this step on, as when a bone's scale changes its mass and its constraints. Constraint values omit the stiff spring's oldDiff, which carries on from the replay");
 		writer.Key("pre");
 		writer.String("per body float32[26]: position(3) rotationXYZW(4) linearVelocity(3) angularVelocity(3) interpolationLinearVelocity(3) interpolationAngularVelocity(3) totalForce(3) totalTorque(3) kinematic(1.0 or 0.0)");
 		writer.Key("post");
@@ -660,7 +751,7 @@ namespace hdt
 		writer.Key("stepBytes");
 		writer.Uint64(stepRecordBytes(m_bodiesJson.size()));
 		writer.Key("stepOrder");
-		writer.String("stepHeader, pre for every body, post for every body; repeated per step. Once ended is not \"running\", stepsRecorded is the step count. A header still \"running\" means the trace was cut off: read the whole stepBytes records and ignore a partial record at the end");
+		writer.String("stepHeader, state when flagged, pre for every body, post for every body; repeated per step. stepBytes is a record without its state block. Once ended is not \"running\", stepsRecorded is the step count. A header still \"running\" means the trace was cut off: read records in order and drop a last record that ends early");
 		writer.Key("forces");
 		writer.String("totalForce and totalTorque are read before the step and already include gravity and wind, so a replay that applies them must not also apply the body's gravity");
 		writer.Key("boundary");

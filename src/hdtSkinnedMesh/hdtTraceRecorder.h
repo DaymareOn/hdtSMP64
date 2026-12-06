@@ -24,8 +24,8 @@ namespace hdt
 	 * @details Armed by a JSON request file (`Data/SKSE/Plugins/hdtSMP64/trace/request.json`, fields `name`, `steps`,
 	 *          `filter`), which the world polls for only when the config sets `smp.traceRequests`. Writes
 	 *          `<name>.json` (bodies, constraints, solver settings, layout) and `<name>.bin` (one record per internal
-	 *          step: pre-step and post-step body state). Collision is not recorded. Calls come from the world's step,
-	 *          under its lock.
+	 *          step: pre-step and post-step body state, preceded by the bodies, constraints and solver settings that
+	 *          changed since the last step). Collision is not recorded. Calls come from the world's step, under its lock.
 	 */
 	class TraceRecorder
 	{
@@ -45,17 +45,22 @@ namespace hdt
 		/// Ends the running trace if it records a_body, which is leaving the world and will no longer be stepped.
 		void bodyRemoved(const btRigidBody& a_body);
 
+		/// Ends the running trace if it records a_constraint, which is leaving the world and may be destroyed.
+		void constraintRemoved(const btTypedConstraint* a_constraint);
+
 		/// The world's wind for the coming stepSimulation; call before beginFrame.
 		void setWorldState(bool a_windEnabled, const btVector3& a_windSpeed, float a_windTime);
 
-		/// Starts a stepSimulation call; a_offset is the recentring offset applied to every body.
-		void beginFrame(const btVector3& a_offset)
+		/// Starts a stepSimulation call; a_offset is the recentring offset applied to every body, and a_solverInfo the
+		/// world's solver settings, which must outlive the frame.
+		void beginFrame(const btVector3& a_offset, const btContactSolverInfo& a_solverInfo)
 		{
 			m_frameOffset = a_offset;
+			m_frameSolverInfo = &a_solverInfo;
 			++m_frame;
 		}
 
-		/// Records the state a fixed step starts from.
+		/// Records the state a fixed step starts from, after the bodies, constraints and solver settings that changed.
 		void recordPre(float a_timeStep);
 
 		/// Records the state the step produced; finishes the trace after the last step.
@@ -66,8 +71,10 @@ namespace hdt
 		void reset();
 		void snapshot(const std::vector<btTypedConstraint*>& a_constraints);
 		bool writeHeader() const;
+		std::string collectChanges();
 		std::string describeBody(const SkinnedMeshBone& a_bone, bool a_boundary) const;
-		std::string describeConstraint(btTypedConstraint& a_constraint) const;
+		/// a_history adds solver history (the stiff spring's oldDiff), which only the start snapshot carries.
+		std::string describeConstraint(btTypedConstraint& a_constraint, bool a_history) const;
 
 		bool m_active = false;
 		uint32_t m_pollCounter = 0;
@@ -88,12 +95,18 @@ namespace hdt
 		WindState m_startWind;
 		const char* m_ended = "running";
 		btContactSolverInfo m_solverInfo;
+		const btContactSolverInfo* m_frameSolverInfo = nullptr;
 		std::vector<RE::BSTSmartPointer<SkinnedMeshBone>> m_bones;
 		std::vector<bool> m_boundary;
 		std::unordered_map<const btRigidBody*, int> m_bodyIndex;
 		std::vector<std::string> m_bodiesJson;
 		std::vector<std::string> m_constraintsJson;
 		size_t m_constraintCount = 0;
+		std::vector<btTypedConstraint*> m_constraints;
+		/// The last description written of each body, constraint and the solver, to detect what a frame changed.
+		std::vector<std::string> m_bodyState;
+		std::vector<std::string> m_constraintState;
+		std::string m_solverState;
 		std::ofstream m_bin;
 	};
 }
