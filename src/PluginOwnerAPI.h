@@ -74,8 +74,10 @@ namespace hdt
 	// callback. They must not throw (a throw from claim counts as a decline) and must not call any hdtSMP64 function.
 	// release must not take a lock that one of the owner's frame or step callbacks holds while it calls into hdtSMP64.
 	//
-	// Claimed meshes skip hdtSMP64's activation rules (distance, off-screen, skeleton budget, dead actors): the owner
-	// decides whether to simulate a claimed mesh in a given frame.
+	// Claimed meshes skip hdtSMP64's activation rules, so for parity the owner applies them itself: distance, off-screen,
+	// skeleton budget, dead actors (skipDeadActors), hair under a wig (disableSMPHairWhenWigEquipped), hair hidden while
+	// the actor is invisible (hideSMPHairWhenInvisible) and the first-person view (disable1stPersonViewPhysics). The
+	// owner decides whether to simulate a claimed mesh in a given frame.
 	class IMeshOwner
 	{
 	public:
