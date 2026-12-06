@@ -92,6 +92,32 @@ TEST_CASE("begin: a trace projected over the size limit is refused")
 	CHECK_FALSE(std::filesystem::exists(binPath("t_big")));
 }
 
+TEST_CASE("begin: a trace named like the request file is refused, so its header cannot become a request")
+{
+	using namespace repro;
+	clearRequest();
+	Scene scene;
+	scene.bones = { makeBone("A", 1.0f) };
+	hdt::TraceRecorder recorder;
+	CHECK_FALSE(scene.begin(recorder, "Request", "", 2));
+	CHECK_FALSE(recorder.active());
+	CHECK_FALSE(std::filesystem::exists(requestFile));
+}
+
+TEST_CASE("record: each counted step is on disk while the trace still runs")
+{
+	using namespace repro;
+	Scene scene;
+	scene.bones = { makeBone("A", 1.0f) };
+	hdt::TraceRecorder recorder;
+	REQUIRE(scene.begin(recorder, "t_flushed", "", 5));
+	step(recorder);
+	step(recorder);
+	REQUIRE(recorder.active());
+	CHECK(std::filesystem::file_size(binPath("t_flushed")) == 2 * stepRecordBytes(1));
+	recorder.stop();
+}
+
 TEST_CASE("record size: a step is the header plus 26 pre and 13 post floats per body")
 {
 	using namespace repro;
