@@ -49,6 +49,8 @@ option(BUILD_PATTERN_TESTS "Build the SMP XML pattern expander doctest suite" OF
 # mirroring tests/patterns.
 option(BUILD_CONFIG_TESTS "Build the GlobalConfig JSON doctest suite" OFF)
 
+option(BUILD_OWNER_TESTS "Build the external mesh owner doctest suite" OFF)
+
 # default definitions
 add_definitions(-DBT_USE_SSE_IN_API)
 
@@ -58,6 +60,7 @@ add_subdirectory(src)
 
 if(BUILD_CONFIG_TESTS
    OR BUILD_VALIDATOR_TESTS
+   OR BUILD_OWNER_TESTS
    OR BUILD_TRACE_TESTS)
 	enable_testing()
 endif()
@@ -66,6 +69,9 @@ if(BUILD_CONFIG_TESTS)
 endif()
 if(BUILD_VALIDATOR_TESTS)
 	add_subdirectory(tests/validator)
+endif()
+if(BUILD_OWNER_TESTS)
+	add_subdirectory(tests/owner)
 endif()
 if(BUILD_TRACE_TESTS)
 	add_subdirectory(tests/trace)
