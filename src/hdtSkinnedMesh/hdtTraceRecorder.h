@@ -22,9 +22,10 @@ namespace hdt
 	/**
 	 * @brief Records the world's bodies, constraints and per-step state to disk, so an external solver can replay them.
 	 * @details Armed by a JSON request file (`Data/SKSE/Plugins/hdtSMP64/trace/request.json`, fields `name`, `steps`,
-	 *          `filter`). Writes `<name>.json` (bodies, constraints, solver settings, layout) and `<name>.bin` (one
-	 *          record per internal step: pre-step and post-step body state). Collision is not recorded. Calls
-	 *          come from the world's step, under its lock.
+	 *          `filter`), which the world polls for only when the config sets `smp.traceRequests`. Writes
+	 *          `<name>.json` (bodies, constraints, solver settings, layout) and `<name>.bin` (one record per internal
+	 *          step: pre-step and post-step body state). Collision is not recorded. Calls come from the world's step,
+	 *          under its lock.
 	 */
 	class TraceRecorder
 	{

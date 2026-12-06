@@ -27,6 +27,7 @@ TEST_CASE("round-trip: serialize then parse is identity for a clamped config")
 	c.logLevel = 5;
 	c.disableSMPHairWhenWigEquipped = true;
 	c.hideSMPHairWhenInvisible = true;  // defaults to false, so flip it to exercise the round-trip
+	c.traceRequests = true;
 	c.useRealTime = true;
 	c.maximumActiveSkeletons = 42;
 	c.budgetMs = 7.5f;
@@ -50,6 +51,7 @@ TEST_CASE("missing keys keep their defaults")
 
 	CHECK(c.logLevel == 2);
 	CHECK(c.hideSMPHairWhenInvisible == def.hideSMPHairWhenInvisible);
+	CHECK_FALSE(c.traceRequests);
 	CHECK(c.numIterations == def.numIterations);
 	CHECK(c.windStrength == doctest::Approx(def.windStrength));
 }
