@@ -649,8 +649,8 @@ jobs:
               elif matches:
                   set_output(ready="true", file_id=matches[0]["id"])
               else:
-                  print(f"::notice::No active Nexus file is named {name!r} yet, so this upload creates it.")
-                  set_output(ready="true", file_id="")
+                  print(f"::warning::No active Nexus file is named {name!r}, so nothing was uploaded. Create it once on the mod page as an Optional file.")
+                  set_output(ready="false")
 
       - name: Download the packaged zip
         if: steps.target.outputs.ready == 'true'
@@ -658,33 +658,18 @@ jobs:
         with:
           name: FSMP-${{ needs.prepare.outputs.tag_version }}
 
-      - name: Set up .NET
-        if: steps.target.outputs.ready == 'true'
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 8.x
-
-      - name: Install BUTR.NexusUploader
-        if: steps.target.outputs.ready == 'true'
-        run: dotnet tool install -g BUTR.NexusUploader --version 4.0.0
-
-      # unex rather than Nexus-Mods/upload-action, because only unex can create the beta file when it doesn't exist yet.
       - name: Upload to Nexus
         if: steps.target.outputs.ready == 'true'
-        env:
-          UNEX_APIKEY: ${{ secrets.NEXUSMODS_API_KEY }}
-          UNEX_FILEDESCRIPTION: ${{ matrix.description }}
-          FILE_ID: ${{ steps.target.outputs.file_id }}
-          VERSION: ${{ needs.prepare.outputs.display_version }}
-          ARCHIVE: FSMP-${{ needs.prepare.outputs.tag_version }}.zip
-          CATEGORY: ${{ matrix.category }}
-          SKIP_MOD_VERSION: ${{ !matrix.update_mod_version }}
-          PRIMARY_DOWNLOAD: ${{ matrix.primary_download }}
-          ARCHIVE_PREVIOUS: ${{ matrix.archive_previous }}
-        run: |
-          FILE_ID_ARGS=()
-          if [ -n "$FILE_ID" ]; then
-            FILE_ID_ARGS=(--file-id "$FILE_ID" --archive-existing "$ARCHIVE_PREVIOUS")
-          fi
-          unex upload "$NEXUS_MOD_ID" "$ARCHIVE" --game "$NEXUS_GAME" --file-name "$FILE_NAME" --version "$VERSION" \
-            --category "$CATEGORY" --no-version-update "$SKIP_MOD_VERSION" --set-main-vortex "$PRIMARY_DOWNLOAD" "${FILE_ID_ARGS[@]}"
+        # v1.0.0-beta.11
+        uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2
+        with:
+          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+          file_id: ${{ steps.target.outputs.file_id }}
+          filename: FSMP-${{ needs.prepare.outputs.tag_version }}.zip
+          version: ${{ needs.prepare.outputs.display_version }}
+          display_name: ${{ matrix.file_name }}
+          description: ${{ matrix.description }}
+          category: ${{ matrix.category }}
+          archive_existing_version: ${{ matrix.archive_previous }}
+          primary_mod_manager_download: ${{ matrix.primary_download }}
+          update_mod_version: ${{ matrix.update_mod_version }}
