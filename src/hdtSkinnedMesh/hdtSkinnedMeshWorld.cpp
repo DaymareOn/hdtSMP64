@@ -214,14 +214,18 @@ namespace hdt
 
 		for (auto i : system->m_constraintGroups)
 			for (auto j : i->m_constraints)
-				if (j->m_constraint)
+				if (j->m_constraint) {
+					m_trace.constraintRemoved(j->m_constraint);
 					removeConstraint(j->m_constraint);
+				}
 
 		for (int i = 0; i < system->m_meshes.size(); ++i)
 			removeCollisionObject(system->m_meshes[i].get());
 		for (int i = 0; i < system->m_constraints.size(); ++i)
-			if (system->m_constraints[i]->m_constraint)
+			if (system->m_constraints[i]->m_constraint) {
+				m_trace.constraintRemoved(system->m_constraints[i]->m_constraint);
 				removeConstraint(system->m_constraints[i]->m_constraint);
+			}
 		for (int i = 0; i < system->m_bones.size(); ++i) {
 			m_trace.bodyRemoved(system->m_bones[i]->m_rig);
 			removeRigidBody(&system->m_bones[i]->m_rig);
@@ -271,7 +275,7 @@ namespace hdt
 				m_trace.begin(request, std::move(bones), m_constraints, getSolverInfo(), m_gravity, std::move(meshes));
 			}
 		}
-		m_trace.beginFrame(m_traceFrameOffset);
+		m_trace.beginFrame(m_traceFrameOffset, getSolverInfo());
 	}
 
 	void SkinnedMeshWorld::stepAndTrace(btScalar timeStep)

@@ -1,9 +1,12 @@
 
 #include "test_support.h"
 
+#include "hdtStiffSpringConstraint.h"
+
 #include <cmath>
 #include <limits>
 #include <new>
+#include <utility>
 
 namespace
 {
@@ -144,7 +147,7 @@ TEST_CASE("header: written when the trace starts, so an interrupted trace can be
 	}
 	const auto header = readHeader("t_interrupted");
 	REQUIRE(header.IsObject());
-	CHECK(header["version"].GetUint() == 3);
+	CHECK(header["version"].GetUint() == 1);
 	CHECK(header["steps"].GetUint() == 5);
 	CHECK(std::string(header["ended"].GetString()) == "running");
 
@@ -244,7 +247,7 @@ TEST_CASE("header: a finished trace reports what was recorded")
 	CHECK(std::string(header["ended"].GetString()) == "complete");
 }
 
-TEST_CASE("constraints: a constraint destroyed while the trace runs is not read again")
+TEST_CASE("constraints: a constraint leaving the world ends the trace, so it is not read again")
 {
 	using namespace repro;
 	Scene scene;
@@ -252,19 +255,121 @@ TEST_CASE("constraints: a constraint destroyed while the trace runs is not read 
 	alignas(hdt::Generic6DofConstraint) unsigned char storage[sizeof(hdt::Generic6DofConstraint)];
 	auto* constraint = new (storage) hdt::Generic6DofConstraint(scene.bones[0]->m_rig, scene.bones[1]->m_rig, identity, identity);
 	scene.constraints.push_back(constraint);
+	hdt::Generic6DofConstraint other(scene.bones[0]->m_rig, scene.bones[1]->m_rig, identity, identity);
 
 	hdt::TraceRecorder recorder;
 	REQUIRE(scene.begin(recorder, "t_freed", "", 2));
 	step(recorder);
 
+	recorder.constraintRemoved(&other);
+	CHECK(recorder.active());
+	recorder.constraintRemoved(constraint);
+	CHECK_FALSE(recorder.active());
 	constraint->~Generic6DofConstraint();
 	std::memset(storage, 0xDD, sizeof(storage));
 
 	CHECK_NOTHROW(step(recorder));
 	const auto header = readHeader("t_freed");
 	REQUIRE(header.IsObject());
+	CHECK(header["stepsRecorded"].GetUint() == 1);
+	CHECK(std::string(header["ended"].GetString()) == "constraint removed");
 	REQUIRE(header["constraints"].Size() == 1);
 	CHECK(std::string(header["constraints"][0]["type"].GetString()) == "generic6dofSpring2");
+}
+
+TEST_CASE("state: what a frame changes is written before its first step, and the header keeps the start values")
+{
+	using namespace repro;
+	Scene scene;
+	scene.bones = { makeBone("A", 1.0f), makeBone("B", 0.0f) };
+	hdt::Generic6DofConstraint constraint(scene.bones[0]->m_rig, scene.bones[1]->m_rig, identity, identity);
+	scene.constraints.push_back(&constraint);
+
+	hdt::TraceRecorder recorder;
+	REQUIRE(scene.begin(recorder, "t_state", "", 5));
+	step(recorder, scene.solverInfo);
+
+	// What a bone scale change does: new mass and a rescaled constraint.
+	scene.bones[0]->m_rig.setMassProps(8.0f, btVector3(1, 1, 1));
+	constraint.getTranslationalLimitMotor()->m_upperLimit.setX(2.0f);
+	recorder.beginFrame(btVector3(0, 0, 0), scene.solverInfo);
+	recorder.recordPre(kStep);
+	recorder.recordPost();
+	recorder.recordPre(kStep);
+	recorder.recordPost();
+
+	scene.solverInfo.m_numIterations = 3;
+	step(recorder, scene.solverInfo);
+	step(recorder, scene.solverInfo);
+
+	const auto bin = readBin("t_state");
+	const size_t plain = stepRecordBytes(2);
+	auto stateAt = [&](size_t a_offset) {
+		REQUIRE((readAt<uint32_t>(bin, a_offset + 20) & 2) != 0);
+		const auto size = readAt<uint32_t>(bin, a_offset + 24);
+		rapidjson::Document state;
+		state.Parse(bin.data() + a_offset + 28, size);
+		REQUIRE(state.IsObject());
+		return std::make_pair(std::move(state), plain + 4 + size);
+	};
+
+	size_t offset = 0;
+	CHECK((readAt<uint32_t>(bin, offset + 20) & 2) == 0);
+	offset += plain;
+
+	auto [scaled, scaledBytes] = stateAt(offset);
+	REQUIRE(scaled["bodies"].Size() == 1);
+	CHECK(scaled["bodies"][0]["index"].GetUint() == 0);
+	CHECK(scaled["bodies"][0]["value"]["inverseMass"].GetDouble() == doctest::Approx(0.125));
+	REQUIRE(scaled["constraints"].Size() == 1);
+	CHECK(scaled["constraints"][0]["value"]["linear"]["upper"][0].GetDouble() == doctest::Approx(2.0));
+	CHECK_FALSE(scaled.HasMember("solver"));
+	offset += scaledBytes;
+
+	CHECK((readAt<uint32_t>(bin, offset + 20) & 2) == 0);
+	offset += plain;
+
+	auto [solver, solverBytes] = stateAt(offset);
+	CHECK(solver["solver"]["iterations"].GetInt() == 3);
+	CHECK_FALSE(solver.HasMember("bodies"));
+	CHECK_FALSE(solver.HasMember("constraints"));
+	offset += solverBytes;
+
+	CHECK((readAt<uint32_t>(bin, offset + 20) & 2) == 0);
+	CHECK(bin.size() == offset + plain);
+
+	const auto header = readHeader("t_state");
+	REQUIRE(header.IsObject());
+	CHECK(header["bodies"][0]["inverseMass"].GetDouble() == doctest::Approx(1.0));
+	CHECK(header["solver"]["iterations"].GetInt() == btContactSolverInfo().m_numIterations);
+}
+
+TEST_CASE("state: a stiff spring's history is only in the start snapshot")
+{
+	using namespace repro;
+	Scene scene;
+	scene.bones = { makeBone("A", 1.0f), makeBone("B", 0.0f) };
+	hdt::StiffSpringConstraint spring(scene.bones[0]->m_rig, scene.bones[1]->m_rig, btVector3(0, 0, 0), btVector3(0, 0, 0));
+	spring.m_boneA = scene.bones[0].get();
+	spring.m_boneB = scene.bones[1].get();
+	scene.constraints.push_back(&spring);
+
+	hdt::TraceRecorder recorder;
+	REQUIRE(scene.begin(recorder, "t_spring_state", "", 2));
+	step(recorder, scene.solverInfo);
+	spring.m_minDistance = 4.0f;
+	step(recorder, scene.solverInfo);
+
+	const auto bin = readBin("t_spring_state");
+	const size_t second = stepRecordBytes(2);
+	REQUIRE((readAt<uint32_t>(bin, second + 20) & 2) != 0);
+	rapidjson::Document state;
+	state.Parse(bin.data() + second + 28, readAt<uint32_t>(bin, second + 24));
+	REQUIRE(state.IsObject());
+	const auto& value = state["constraints"][0]["value"];
+	CHECK(value["minDistance"].GetDouble() == doctest::Approx(4.0));
+	CHECK_FALSE(value.HasMember("oldDiff"));
+	CHECK(readHeader("t_spring_state")["constraints"][0].HasMember("oldDiff"));
 }
 
 TEST_CASE("filter: the constraint holding a selected bone and its anchor are kept, the anchor marked boundary")
@@ -371,7 +476,7 @@ TEST_CASE("contacts: each contact point is recorded with its bodies and their ve
 
 	hdt::TraceRecorder recorder;
 	REQUIRE(scene.begin(recorder, "t_contacts", "", 2));
-	recorder.beginFrame(btVector3(0, 0, 0));
+	recorder.beginFrame(btVector3(0, 0, 0), scene.solverInfo);
 	recorder.recordPre(kStep);
 	recorder.recordContacts(&dispatcher);
 	recorder.recordPost();
