@@ -81,19 +81,15 @@ TEST_CASE("out-of-range numbers are clamped, not rejected")
 	CHECK(c.overlayFontScale == doctest::Approx(GlobalConfig::minFontScale));  // [0.6,2.0]
 }
 
-TEST_CASE("min-fps and windStrength clamps match the FSMPMenu.cpp slider bounds, not the old wider parser range (#439)")
+TEST_CASE("min-fps and windStrength are clamped to the menu slider ranges")
 {
-	// A hand-edited/externally generated userConfigs.json used to be able to persist min-fps as low
-	// as 1 (the code's own tooltip says "Never set below 60 or the physics engine misbehaves") and
-	// windStrength as high as 1000 (the menu slider tops out at 100 and cannot represent or correct
-	// it). The parser's clamp must agree with the only UI for the same fields.
 	const GlobalConfig c = parseConfigJson(R"({
 		"solver": { "min-fps": 5 },
 		"wind": { "windStrength": 500.0 }
 	})");
 
-	CHECK(c.minFps == 60);                             // floor now matches the menu (was 1)
-	CHECK(c.windStrength == doctest::Approx(100.0f));  // ceiling now matches the menu (was 1000)
+	CHECK(c.minFps == 60);
+	CHECK(c.windStrength == doctest::Approx(100.0f));
 }
 
 TEST_CASE("wrong-typed fields fall back to defaults")
