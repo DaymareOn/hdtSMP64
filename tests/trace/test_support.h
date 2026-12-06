@@ -103,6 +103,28 @@ namespace repro
 		return value;
 	}
 
+	/// Counts the whole records of a .bin as a reader recovers them: each step header's state flag says whether a
+	/// byte count and state block follow, and a record that ends early is dropped.
+	inline size_t wholeRecords(const std::vector<char>& a_bin, size_t a_bodies)
+	{
+		const size_t bodyBytes = a_bodies * (26 + 13) * sizeof(float);
+		size_t offset = 0;
+		size_t records = 0;
+		while (offset + 24 <= a_bin.size()) {
+			size_t size = 24 + bodyBytes;
+			if (readAt<uint32_t>(a_bin, offset + 20) & 2) {
+				if (offset + 28 > a_bin.size())
+					break;
+				size += sizeof(uint32_t) + readAt<uint32_t>(a_bin, offset + 24);
+			}
+			if (offset + size > a_bin.size())
+				break;
+			offset += size;
+			++records;
+		}
+		return records;
+	}
+
 	inline void writeRequest(const std::string& a_json)
 	{
 		std::filesystem::create_directories(traceDirectory);

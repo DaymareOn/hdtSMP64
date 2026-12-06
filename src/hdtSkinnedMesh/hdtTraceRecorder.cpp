@@ -586,6 +586,12 @@ namespace hdt
 			m_frameSolverInfo = nullptr;
 		}
 
+		const uint64_t recordBytes = stepRecordBytes(m_bones.size()) + (changes.empty() ? 0 : sizeof(uint32_t) + changes.size());
+		if (static_cast<uint64_t>(m_bin.tellp()) + recordBytes > kMaxTraceBytes) {
+			finish("size limit");
+			return;
+		}
+
 		uint32_t flags = (m_windEnabled && !btFuzzyZero(m_windSpeed.length())) ? kStepFlagWind : 0;
 		if (!changes.empty())
 			flags |= kStepFlagState;
@@ -656,8 +662,6 @@ namespace hdt
 		}
 		if (++m_stepsRecorded >= m_request.steps)
 			finish("complete");
-		else if (static_cast<uint64_t>(m_bin.tellp()) > kMaxTraceBytes)
-			finish("size limit");
 	}
 
 	void TraceRecorder::stop()
