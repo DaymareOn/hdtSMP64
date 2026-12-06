@@ -253,7 +253,7 @@ namespace hdt
 	{
 		m_trace.setWorldState(hdt::SkyrimPhysicsWorld::get()->m_enableWind, m_windSpeed, m_windTime);
 		TraceRequest request;
-		if (m_trace.pollRequest(request)) {
+		if (m_traceRequests && m_trace.pollRequest(request)) {
 			if (request.stop) {
 				m_trace.stop();
 			} else {

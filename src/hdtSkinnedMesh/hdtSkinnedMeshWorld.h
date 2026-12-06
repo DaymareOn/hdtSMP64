@@ -27,6 +27,8 @@ namespace hdt
 
 		void setTraceFrameOffset(const btVector3& a_offset) { m_traceFrameOffset = a_offset; }
 
+		bool m_traceRequests = false;  ///< Whether the step polls for a trace request file (config smp.traceRequests).
+
 	protected:
 		std::vector<float> m_timeSteps;
 
