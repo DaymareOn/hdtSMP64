@@ -1,3 +1,8 @@
+# The stubs need MSVC: test_pch.h is force-included and the bone stub uses _CRT_ALIGN.
+if(NOT MSVC)
+	message(FATAL_ERROR "BUILD_TRACE_TESTS needs MSVC")
+endif()
+
 set(ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 set(SOURCE_DIR "${ROOT_DIR}/src")
 
@@ -19,10 +24,8 @@ target_include_directories(
 	trace_tests PRIVATE "${RECORDER_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/stubs" "${CMAKE_CURRENT_SOURCE_DIR}"
 						${BULLET_INCLUDE_DIRS} ${RAPIDJSON_INCLUDE_DIRS})
 
-if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC")
-	target_compile_options(trace_tests PRIVATE "/EHsc" "/permissive-" "/bigobj" "/utf-8"
-											   "/FI${CMAKE_CURRENT_SOURCE_DIR}/stubs/test_pch.h")
-endif()
+target_compile_options(trace_tests PRIVATE "/EHsc" "/permissive-" "/bigobj" "/utf-8"
+										   "/FI${CMAKE_CURRENT_SOURCE_DIR}/stubs/test_pch.h")
 
 target_link_libraries(trace_tests PRIVATE doctest::doctest ${BULLET_LIBRARIES})
 

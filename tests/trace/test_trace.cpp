@@ -2,6 +2,7 @@
 #include "test_support.h"
 
 #include <cmath>
+#include <limits>
 #include <new>
 
 namespace
@@ -141,12 +142,90 @@ TEST_CASE("header: written when the trace starts, so an interrupted trace can be
 		step(recorder);
 		step(recorder);
 	}
-	CHECK(std::filesystem::file_size(binPath("t_interrupted")) == 2 * stepRecordBytes(1));
 	const auto header = readHeader("t_interrupted");
 	REQUIRE(header.IsObject());
 	CHECK(header["version"].GetUint() == 3);
 	CHECK(header["steps"].GetUint() == 5);
 	CHECK(std::string(header["ended"].GetString()) == "running");
+
+	// A reader walks the records of a cut-off trace and drops the partial one at the end.
+	{
+		std::ofstream(binPath("t_interrupted"), std::ios::binary | std::ios::app) << "partial";
+	}
+	const auto bin = readBin("t_interrupted");
+	const size_t fixedBytes = stepRecordBytes(1);
+	const size_t contactBytes = 2 * sizeof(int32_t) + 18 * sizeof(float);
+	size_t offset = 0;
+	int records = 0;
+	while (offset + fixedBytes <= bin.size()) {
+		const size_t size = fixedBytes + readAt<uint32_t>(bin, offset + fixedBytes - sizeof(uint32_t)) * contactBytes;
+		if (offset + size > bin.size())
+			break;
+		offset += size;
+		++records;
+	}
+	CHECK(records == 2);
+}
+
+TEST_CASE("header: a body leaving the world ends the trace")
+{
+	using namespace repro;
+	Scene scene;
+	scene.bones = { makeBone("A", 1.0f), makeBone("B", 1.0f) };
+	hdt::TraceRecorder recorder;
+	REQUIRE(scene.begin(recorder, "t_removed", "A", 5));
+	step(recorder);
+	recorder.bodyRemoved(scene.bones[1]->m_rig);
+	CHECK(recorder.active());
+	recorder.bodyRemoved(scene.bones[0]->m_rig);
+	CHECK_FALSE(recorder.active());
+	const auto header = readHeader("t_removed");
+	REQUIRE(header.IsObject());
+	CHECK(header["stepsRecorded"].GetUint() == 1);
+	CHECK(std::string(header["ended"].GetString()) == "body removed");
+}
+
+TEST_CASE("request: an unreadable request is left in place while a trace runs")
+{
+	using namespace repro;
+	Scene scene;
+	scene.bones = { makeBone("A", 1.0f) };
+	hdt::TraceRecorder recorder;
+	REQUIRE(scene.begin(recorder, "t_partial", "", 5));
+	hdt::TraceRequest request;
+	writeRequest(R"({"stop":)");
+	CHECK_FALSE(pollOnce(recorder, request));
+	CHECK(std::filesystem::exists(requestFile));
+	recorder.stop();
+	clearRequest();
+}
+
+TEST_CASE("constraints: motor settings are exported and a non-finite value is written as null")
+{
+	using namespace repro;
+	Scene scene;
+	scene.bones = { makeBone("A", 1.0f), makeBone("B", 0.0f) };
+	hdt::Generic6DofConstraint constraint(scene.bones[0]->m_rig, scene.bones[1]->m_rig, identity, identity);
+	constraint.enableMotor(0, true);
+	constraint.setTargetVelocity(0, 2.0f);
+	constraint.setMaxMotorForce(0, 3.0f);
+	constraint.getTranslationalLimitMotor()->m_springStiffnessLimited[1] = true;
+	constraint.getTranslationalLimitMotor()->m_springStiffness[2] = std::numeric_limits<float>::quiet_NaN();
+	scene.constraints.push_back(&constraint);
+
+	hdt::TraceRecorder recorder;
+	REQUIRE(scene.begin(recorder, "t_motor", "", 1));
+	step(recorder);
+
+	const auto header = readHeader("t_motor");
+	REQUIRE(header.IsObject());
+	const auto& linear = header["constraints"][0]["linear"];
+	CHECK(linear["motorEnabled"][0].GetBool());
+	CHECK(linear["targetVelocity"][0].GetDouble() == doctest::Approx(2.0));
+	CHECK(linear["maxMotorForce"][0].GetDouble() == doctest::Approx(3.0));
+	CHECK(linear["springStiffnessLimited"][1].GetBool());
+	CHECK(linear["springStiffness"][2].IsNull());
+	CHECK(header["constraints"][0]["angular"][0].HasMember("targetVelocity"));
 }
 
 TEST_CASE("header: a finished trace reports what was recorded")
