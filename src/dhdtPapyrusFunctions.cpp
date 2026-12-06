@@ -176,8 +176,6 @@ void hdt::papyrus::impl::ResetPhysicsImpl(RE::Actor* actor, bool full)
 		} else {
 			skeleton.softReloadMeshes();
 		}
-
-		break;
 	}
 }
 
@@ -270,7 +268,7 @@ bool hdt::papyrus::impl::ReloadPhysicsFileImpl(uint32_t on_actor_formID, uint32_
 						armor.physicsFile.first = std::string(physics_file_path);
 					} catch (std::exception& e) {
 						RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] ERROR! -- Replacing physics file for ArmorAddon (%08X) on Character (%08X) failed.", on_item_formID, on_actor_formID);
-						RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] Error(): {}\nWhat():\n\t{}", typeid(e).name(), e.what());
+						RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] Error(): %s\nWhat():\n\t%s", typeid(e).name(), e.what());
 
 						return false;
 					}
@@ -287,7 +285,7 @@ bool hdt::papyrus::impl::ReloadPhysicsFileImpl(uint32_t on_actor_formID, uint32_
 
 					RE::BSTSmartPointer<SkyrimSystem> system;
 
-					system = SkyrimSystemCreator().createOrUpdateSystem(skeleton.npc.get(), armor.armorWorn.get(), &armor.physicsFile, std::move(renameMap), oldSystem.get());
+					system = armor.createSystem(MeshKind::Armor, skeleton.npc.get(), armor.armorWorn.get(), std::move(renameMap), oldSystem.get());
 
 					if (system) {
 						system->block_resetting = true;
@@ -377,7 +375,7 @@ bool hdt::papyrus::impl::SwapPhysicsFileImpl(uint32_t on_actor_formID, std::stri
 						uint32_t form_ID = util::splitArmorAddonFormID(armorName);
 
 						RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] ERROR! -- Replacing physics file for ArmorAddon (%08X) on Character (%08X) failed.", form_ID, on_actor_formID);
-						RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] Error(): {}\nWhat():\n\t{}", typeid(e).name(), e.what());
+						RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] Error(): %s\nWhat():\n\t%s", typeid(e).name(), e.what());
 
 						return false;
 					}
@@ -391,7 +389,7 @@ bool hdt::papyrus::impl::SwapPhysicsFileImpl(uint32_t on_actor_formID, std::stri
 					}
 
 					auto renameMap = armor.renameMap;
-					RE::BSTSmartPointer<SkyrimSystem> system = SkyrimSystemCreator().createOrUpdateSystem(skeleton.npc.get(), armor.armorWorn.get(), &armor.physicsFile, std::move(renameMap), oldSystem.get());
+					RE::BSTSmartPointer<SkyrimSystem> system = armor.createSystem(MeshKind::Armor, skeleton.npc.get(), armor.armorWorn.get(), std::move(renameMap), oldSystem.get());
 
 					if (system) {
 						system->block_resetting = true;
@@ -416,7 +414,7 @@ bool hdt::papyrus::impl::SwapPhysicsFileImpl(uint32_t on_actor_formID, std::stri
 	}
 
 	if (verbose_log) {
-		RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] -- Character (%08X) {}, Physics file path {}.", on_actor_formID, character_found ? "found" : "not found", armor_addon_found ? "found" : "not found");
+		RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] -- Character (%08X) %s, Physics file path %s.", on_actor_formID, character_found ? "found" : "not found", armor_addon_found ? "found" : "not found");
 	}
 
 	if (verbose_log && succeeded) {
@@ -477,7 +475,7 @@ std::string hdt::papyrus::impl::QueryCurrentPhysicsFileImpl(uint32_t on_actor_fo
 	}
 
 	if (verbose_log) {
-		RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] -- Character (%08X) {}, ArmorAddon (%08X) {}.", on_actor_formID, character_found ? "found" : "not found", on_item_formID, armor_addon_found ? "found" : "not found");
+		RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] -- Character (%08X) %s, ArmorAddon (%08X) %s.", on_actor_formID, character_found ? "found" : "not found", on_item_formID, armor_addon_found ? "found" : "not found");
 	}
 
 	if (verbose_log && succeeded) {

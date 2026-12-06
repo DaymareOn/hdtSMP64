@@ -80,6 +80,7 @@ namespace hdt
 		w->m_windStrength = c.windStrength;
 		w->m_distanceForNoWind = c.distanceForNoWind;
 		w->m_distanceForMaxWind = c.distanceForMaxWind;
+		w->m_traceRequests = c.traceRequests;
 
 		g_validationConfig.modsDir = c.modsDir;
 
@@ -129,6 +130,7 @@ namespace hdt
 		c.windStrength = w->m_windStrength;
 		c.distanceForNoWind = w->m_distanceForNoWind;
 		c.distanceForMaxWind = w->m_distanceForMaxWind;
+		c.traceRequests = w->m_traceRequests;
 
 		c.modsDir = g_validationConfig.modsDir;
 		c.locale = g_locale;
@@ -225,6 +227,7 @@ namespace hdt
 		LOG("smp.disable1stPersonViewPhysics", a->m_disable1stPersonViewPhysics);
 		LOG("smp.skipDeadActors", a->m_skipDeadActors);
 		LOG("smp.minScreenSizePercent", a->m_minScreenSizePercent);
+		LOG("smp.traceRequests", w->m_traceRequests);
 #undef LOG
 	}
 }

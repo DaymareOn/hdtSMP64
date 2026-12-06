@@ -13,7 +13,8 @@ OverrideManager* hdt::Override::OverrideManager::GetSingleton()
 
 bool checkPapyrusExtension()
 {
-	std::ofstream ifs("Data/Scripts/DynamicHDT.pex", std::ios::in | std::ios::_Nocreate);
+	// Opened for reading only: a script file the mod manager made read-only is still installed.
+	std::ifstream ifs("Data/Scripts/DynamicHDT.pex", std::ios::in);
 	if (!ifs || !ifs.is_open()) {
 		g_hasPapyrusExtension = false;
 		return false;
@@ -120,6 +121,6 @@ void hdt::Override::OverrideManager::Deserialize(std::stringstream& data_stream)
 		}
 	} catch (std::exception& e) {
 		RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] ERROR! -- Failed parsing override data.");
-		RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] Error(): {}\nWhat():\n\t{}", typeid(e).name(), e.what());
+		RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] Error(): %s\nWhat():\n\t%s", typeid(e).name(), e.what());
 	}
 }

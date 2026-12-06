@@ -96,6 +96,8 @@ namespace hdt
 			case Inspected::EndTag:
 				--currentDepth;
 				break;
+			default:
+				break;
 			}
 		}
 	}
@@ -107,7 +109,7 @@ namespace hdt
 
 	bool XMLReader::hasAttribute(const std::string& a_name)
 	{
-		for (int i = 0; i < GetAttributesCount(); ++i) {
+		for (size_t i = 0; i < GetAttributesCount(); ++i) {
 			auto attr = GetAttributeAt(i);
 			if (attr.Name == a_name)
 				return true;
@@ -117,7 +119,7 @@ namespace hdt
 
 	std::string XMLReader::getAttribute(const std::string& a_name)
 	{
-		for (int i = 0; i < GetAttributesCount(); ++i) {
+		for (size_t i = 0; i < GetAttributesCount(); ++i) {
 			auto attr = GetAttributeAt(i);
 			if (attr.Name == a_name)
 				return attr.Value;
@@ -127,7 +129,7 @@ namespace hdt
 
 	std::string XMLReader::getAttribute(const std::string& a_name, const std::string& def)
 	{
-		for (int i = 0; i < GetAttributesCount(); ++i) {
+		for (size_t i = 0; i < GetAttributesCount(); ++i) {
 			auto attr = GetAttributeAt(i);
 			if (attr.Name == a_name)
 				return attr.Value;
@@ -239,6 +241,8 @@ namespace hdt
 				break;
 			case Inspected::EndTag:
 				return ret;
+			default:
+				break;
 			}
 		}
 		return ret;

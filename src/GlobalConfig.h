@@ -38,6 +38,8 @@ namespace hdt
 		bool disable1stPersonViewPhysics = false;
 		bool skipDeadActors = false;
 		float minScreenSizePercent = 0.0f;
+		// Developer tool with no menu control: when set, the physics step watches for a trace request file.
+		bool traceRequests = false;
 		// backupNodeByName has no menu control; it is preserved purely so a round-trip never drops it.
 		std::vector<std::string> backupNodeByName;
 
