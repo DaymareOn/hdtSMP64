@@ -554,11 +554,11 @@ jobs:
             description: ""
           - file: beta
             file_name: FSMP Beta
-            category: optional
+            category: main
             update_mod_version: false
             primary_download: false
             archive_previous: true
-            description: "Newest FSMP build: usually a beta, or the latest stable release until the next beta. Install this or the main file, not both. Changes: https://github.com/${{ github.repository }}/releases/tag/v${{ needs.prepare.outputs.tag_version }}"
+            description: "Newest FSMP build: usually a beta, or the latest stable release until the next beta. Install this or the stable FSMP file, not both. Changes: https://github.com/${{ github.repository }}/releases/tag/v${{ needs.prepare.outputs.tag_version }}"
     # Beta and master runs can finish together; one queue per file plus the newest-tag check stops an older build landing last.
     concurrency:
       group: nexus-${{ matrix.file }}
@@ -649,8 +649,8 @@ jobs:
               elif matches:
                   set_output(ready="true", file_id=matches[0]["id"])
               else:
-                  print(f"::warning::No active Nexus file is named {name!r}, so nothing was uploaded. Create it once on the mod page as an Optional file.")
-                  set_output(ready="false")
+                  print(f"::notice::No active Nexus file is named {name!r} yet, so this upload creates it.")
+                  set_output(ready="true", file_id="")
 
       - name: Download the packaged zip
         if: steps.target.outputs.ready == 'true'
@@ -659,7 +659,7 @@ jobs:
           name: FSMP-${{ needs.prepare.outputs.tag_version }}
 
       - name: Upload to Nexus
-        if: steps.target.outputs.ready == 'true'
+        if: steps.target.outputs.ready == 'true' && steps.target.outputs.file_id != ''
         # v1.0.0-beta.11
         uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2
         with:
@@ -673,3 +673,25 @@ jobs:
           archive_existing_version: ${{ matrix.archive_previous }}
           primary_mod_manager_download: ${{ matrix.primary_download }}
           update_mod_version: ${{ matrix.update_mod_version }}
+
+      # The official action only adds versions to an existing file, so unex creates the file on its first upload.
+      - name: Set up .NET
+        if: steps.target.outputs.ready == 'true' && steps.target.outputs.file_id == ''
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.x
+
+      - name: Create the file on Nexus
+        if: steps.target.outputs.ready == 'true' && steps.target.outputs.file_id == ''
+        env:
+          UNEX_APIKEY: ${{ secrets.NEXUSMODS_API_KEY }}
+          UNEX_FILEDESCRIPTION: ${{ matrix.description }}
+          VERSION: ${{ needs.prepare.outputs.display_version }}
+          ARCHIVE: FSMP-${{ needs.prepare.outputs.tag_version }}.zip
+          CATEGORY: ${{ matrix.category }}
+          SKIP_MOD_VERSION: ${{ !matrix.update_mod_version }}
+          PRIMARY_DOWNLOAD: ${{ matrix.primary_download }}
+        run: |
+          dotnet tool install -g BUTR.NexusUploader --version 4.0.0
+          "$HOME/.dotnet/tools/unex" upload "$NEXUS_MOD_ID" "$ARCHIVE" --game "$NEXUS_GAME" --file-name "$FILE_NAME" --version "$VERSION" \
+            --category "$CATEGORY" --no-version-update "$SKIP_MOD_VERSION" --set-main-vortex "$PRIMARY_DOWNLOAD"
