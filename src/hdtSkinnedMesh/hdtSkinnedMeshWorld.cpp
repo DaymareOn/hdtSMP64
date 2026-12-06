@@ -2,6 +2,7 @@
 #include "hdtBoneScaleConstraint.h"
 #include "hdtDispatcher.h"
 #include "hdtSkinnedMeshAlgorithm.h"
+#include "hdtSkinnedMeshShape.h"
 #include "hdtSkyrimPhysicsWorld.h"
 #include "hdtSkyrimSystem.h"
 #include <algorithm>
@@ -24,6 +25,105 @@ namespace hdt
 			logger::info("Physics simulation is using {} threads", concurrency);
 
 			return concurrency;
+		}
+
+		std::vector<std::string> traceStrings(const auto& a_values)
+		{
+			std::vector<std::string> strings;
+			for (const RE::BSFixedString& value : a_values)
+				strings.emplace_back(value.c_str());
+			std::sort(strings.begin(), strings.end());
+			return strings;
+		}
+
+		const char* traceSharedScope(const SkyrimBody* a_body)
+		{
+			if (!a_body)
+				return "public";
+			switch (a_body->m_shared) {
+			case SkyrimBody::SharedType::SHARED_INTERNAL:
+				return "internal";
+			case SkyrimBody::SharedType::SHARED_EXTERNAL:
+				return "external";
+			case SkyrimBody::SharedType::SHARED_PRIVATE:
+				return "private";
+			default:
+				return "public";
+			}
+		}
+
+		TraceMesh::BoneRef traceBone(const SkinnedMeshBone* a_bone)
+		{
+			if (!a_bone)
+				return {};
+			return { a_bone->m_name.c_str(), &a_bone->m_rig };
+		}
+
+		std::vector<TraceMesh::BoneRef> traceBones(const std::unordered_set<SkinnedMeshBone*>& a_bones)
+		{
+			std::vector<TraceMesh::BoneRef> bones;
+			for (const SkinnedMeshBone* bone : a_bones)
+				bones.push_back(traceBone(bone));
+			std::sort(bones.begin(), bones.end(), [](const TraceMesh::BoneRef& a_left, const TraceMesh::BoneRef& a_right) { return a_left.name < a_right.name; });
+			return bones;
+		}
+
+		void traceColliderGroups(const ColliderTree& a_node, const Collider* a_first, std::vector<uint32_t>& a_groups)
+		{
+			if (a_node.numCollider)
+				a_groups.insert(a_groups.end(), { static_cast<uint32_t>(a_node.cbuf - a_first), a_node.numCollider, a_node.isKinematic ? 1u : 0u });
+			for (const ColliderTree& child : a_node.children)
+				traceColliderGroups(child, a_first, a_groups);
+		}
+
+		TraceMesh describeTraceMesh(SkinnedMeshBody& a_body, const SkinnedMeshSystem* a_system, uint32_t a_systemIndex, const std::vector<RE::BSTSmartPointer<SkinnedMeshBone>>& a_systemBones)
+		{
+			TraceMesh mesh;
+			mesh.name = a_body.m_name.c_str();
+			mesh.system = a_system;
+			mesh.systemIndex = a_systemIndex;
+			const auto* skyrimBody = dynamic_cast<const SkyrimBody*>(&a_body);
+			mesh.shared = traceSharedScope(skyrimBody);
+			mesh.disabled = skyrimBody ? &skyrimBody->m_disabled : nullptr;
+			for (const auto& bone : a_systemBones)
+				mesh.systemBodies.push_back(&bone->m_rig);
+			mesh.tags = traceStrings(a_body.m_tags);
+			mesh.canCollideWithTags = traceStrings(a_body.m_canCollideWithTags);
+			mesh.noCollideWithTags = traceStrings(a_body.m_noCollideWithTags);
+			mesh.canCollideWithBones = traceBones(a_body.m_canCollideWithBones);
+			mesh.noCollideWithBones = traceBones(a_body.m_noCollideWithBones);
+			mesh.positions = reinterpret_cast<const float*>(a_body.m_vpos.data());
+			mesh.vertexCount = static_cast<uint32_t>(a_body.m_vpos.size());
+			for (const SkinnedMeshBody::SkinnedBone& bone : a_body.m_skinnedBones)
+				mesh.skinBones.push_back({ traceBone(bone.ptr), bone.weightThreshold, bone.isKinematic });
+			for (Vertex& vertex : a_body.m_vertices) {
+				for (int influence = 0; influence < static_cast<int>(std::size(vertex.m_weight)); ++influence) {
+					mesh.vertexBones.push_back(vertex.getBoneIdx(influence));
+					mesh.vertexWeights.push_back(vertex.m_weight[influence]);
+				}
+				mesh.vertexFlexible.push_back(a_body.flexible(vertex));
+			}
+			if (!a_body.m_shape)
+				return mesh;
+			PerVertexShape* vertexShape = a_body.m_shape->asPerVertexShape();
+			if (PerTriangleShape* triangleShape = a_body.m_shape->asPerTriangleShape()) {
+				mesh.perTriangle = true;
+				mesh.margin = triangleShape->m_shapeProp.margin;
+				mesh.penetration = triangleShape->m_shapeProp.penetration;
+				for (const Collider& collider : triangleShape->m_colliders)
+					mesh.triangles.insert(mesh.triangles.end(), { collider.vertices[0], collider.vertices[1], collider.vertices[2] });
+				traceColliderGroups(triangleShape->m_tree, triangleShape->m_colliders.data(), mesh.triangleGroups);
+				if (vertexShape)
+					mesh.vertexMargin = vertexShape->m_shapeProp.margin;
+			} else if (vertexShape) {
+				mesh.margin = vertexShape->m_shapeProp.margin;
+			}
+			if (vertexShape) {
+				for (const Collider& collider : vertexShape->m_colliders)
+					mesh.vertices.push_back(collider.vertex);
+				traceColliderGroups(vertexShape->m_tree, vertexShape->m_colliders.data(), mesh.vertexGroups);
+			}
+			return mesh;
 		}
 	}
 
@@ -49,6 +149,7 @@ namespace hdt
 
 	SkinnedMeshWorld::~SkinnedMeshWorld()
 	{
+		m_trace.stop();
 		for (auto system : m_systems) {
 			for (size_t i = 0; i < system->m_meshes.size(); ++i)
 				removeCollisionObject(system->m_meshes[i].get());
@@ -94,8 +195,9 @@ namespace hdt
 			for (auto j : i->m_constraints)
 				addConstraint(j->m_constraint, true);
 
-		for (size_t i = 0; i < system->m_constraints.size(); ++i)
+		for (size_t i = 0; i < system->m_constraints.size(); ++i) {
 			addConstraint(system->m_constraints[i]->m_constraint, true);
+		}
 
 		// -10 allows RESET_PHYSICS down the calls. But equality with a float?...
 		system->readTransform(system->prepareForRead(RESET_PHYSICS));
@@ -109,18 +211,28 @@ namespace hdt
 		if (idx == m_systems.end())
 			return;
 
+		m_trace.removeSystem(system);
+
 		for (auto i : system->m_constraintGroups)
 			for (auto j : i->m_constraints)
-				if (j->m_constraint)
+				if (j->m_constraint) {
+					m_trace.constraintRemoved(j->m_constraint);
 					removeConstraint(j->m_constraint);
+				}
 
-		for (size_t i = 0; i < system->m_meshes.size(); ++i)
+		for (size_t i = 0; i < system->m_meshes.size(); ++i) {
 			removeCollisionObject(system->m_meshes[i].get());
-		for (size_t i = 0; i < system->m_constraints.size(); ++i)
-			if (system->m_constraints[i]->m_constraint)
+		}
+		for (size_t i = 0; i < system->m_constraints.size(); ++i) {
+			if (system->m_constraints[i]->m_constraint) {
+				m_trace.constraintRemoved(system->m_constraints[i]->m_constraint);
 				removeConstraint(system->m_constraints[i]->m_constraint);
-		for (size_t i = 0; i < system->m_bones.size(); ++i)
+			}
+		}
+		for (size_t i = 0; i < system->m_bones.size(); ++i) {
+			m_trace.bodyRemoved(system->m_bones[i]->m_rig);
 			removeRigidBody(&system->m_bones[i]->m_rig);
+		}
 
 		std::swap(*idx, m_systems.back());
 		m_systems.pop_back();
@@ -147,14 +259,45 @@ namespace hdt
 		}
 	}
 
+	void SkinnedMeshWorld::beginTraceIfRequested()
+	{
+		const auto* world = hdt::SkyrimPhysicsWorld::get();
+		m_trace.setWorldState(world->m_enableWind, m_windSpeed, m_windTime);
+		TraceRequest request;
+		if (world->m_traceRequests && m_trace.pollRequest(request)) {
+			if (request.stop) {
+				m_trace.stop();
+			} else {
+				std::vector<RE::BSTSmartPointer<SkinnedMeshBone>> bones;
+				std::vector<TraceMesh> meshes;
+				for (uint32_t i = 0; i < m_systems.size(); ++i) {
+					bones.insert(bones.end(), m_systems[i]->m_bones.begin(), m_systems[i]->m_bones.end());
+					for (auto& body : m_systems[i]->m_meshes)
+						meshes.push_back(describeTraceMesh(*body, m_systems[i].get(), i, m_systems[i]->m_bones));
+				}
+				m_trace.begin(request, std::move(bones), m_constraints, getSolverInfo(), m_gravity, std::move(meshes));
+			}
+		}
+		m_trace.beginFrame(m_traceFrameOffset, getSolverInfo());
+	}
+
+	void SkinnedMeshWorld::stepAndTrace(btScalar timeStep)
+	{
+		m_trace.recordPre(timeStep);
+		internalSingleStepSimulation(timeStep);
+		m_trace.recordPost();
+	}
+
 	int SkinnedMeshWorld::stepSimulation(btScalar remainingTimeStep, int, btScalar fixedTimeStep)
 	{
 		applyGravity();
 		if (hdt::SkyrimPhysicsWorld::get()->m_enableWind)
 			applyWind(remainingTimeStep);
 
+		beginTraceIfRequested();
+
 		while (remainingTimeStep > fixedTimeStep) {
-			internalSingleStepSimulation(fixedTimeStep);
+			stepAndTrace(fixedTimeStep);
 			remainingTimeStep -= fixedTimeStep;
 		}
 
@@ -166,7 +309,7 @@ namespace hdt
 		// (appearing more stiff or damping differently at various framerates).
 		constexpr auto minPossiblePeriod = 1.0f / 300.0f;
 		if (remainingTimeStep > minPossiblePeriod)
-			internalSingleStepSimulation(remainingTimeStep);
+			stepAndTrace(remainingTimeStep);
 		clearForces();
 
 		_bodies.clear();
@@ -436,6 +579,7 @@ namespace hdt
 		}
 
 		btDiscreteDynamicsWorldMt::solveConstraints(solverInfo);
+		m_trace.recordContacts(m_dispatcher1);
 
 		// the HDT manifolds are still recreated every frame, clear to prevent stale data.
 		static_cast<CollisionDispatcher*>(m_dispatcher1)->clearAllManifold();
