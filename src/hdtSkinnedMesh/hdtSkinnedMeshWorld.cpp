@@ -251,9 +251,10 @@ namespace hdt
 
 	void SkinnedMeshWorld::beginTraceIfRequested()
 	{
-		m_trace.setWorldState(hdt::SkyrimPhysicsWorld::get()->m_enableWind, m_windSpeed, m_windTime);
+		const auto* world = hdt::SkyrimPhysicsWorld::get();
+		m_trace.setWorldState(world->m_enableWind, m_windSpeed, m_windTime);
 		TraceRequest request;
-		if (m_traceRequests && m_trace.pollRequest(request)) {
+		if (world->m_traceRequests && m_trace.pollRequest(request)) {
 			if (request.stop) {
 				m_trace.stop();
 			} else {
