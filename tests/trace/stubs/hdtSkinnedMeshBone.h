@@ -17,5 +17,6 @@ namespace hdt
 		RE::BSFixedString m_name;
 		float m_gravityFactor = 1.0f;
 		btRigidBody m_rig;
+		btTransform m_rigToLocal = btTransform::getIdentity();
 	};
 }

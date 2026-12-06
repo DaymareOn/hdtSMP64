@@ -42,6 +42,9 @@ namespace hdt
 		/// Ends the running trace, keeping what was recorded.
 		void stop();
 
+		/// Ends the running trace if it records a_body, which is leaving the world and will no longer be stepped.
+		void bodyRemoved(const btRigidBody& a_body);
+
 		/// The world's wind for the coming stepSimulation; call before beginFrame.
 		void setWorldState(bool a_windEnabled, const btVector3& a_windSpeed, float a_windTime);
 

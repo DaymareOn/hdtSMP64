@@ -4,6 +4,7 @@
 #include "hdtSkinnedMeshBone.h"
 #include "hdtStiffSpringConstraint.h"
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <rapidjson/document.h>
 #include <rapidjson/istreamwrapper.h>
@@ -27,7 +28,15 @@ namespace hdt
 		constexpr uint32_t kStepHeaderBytes = 4 + 4 + 12 + 4;
 		constexpr uint32_t kStepFlagWind = 1;
 
-		using Writer = rapidjson::PrettyWriter<rapidjson::StringBuffer>;
+		/// Writes a NaN or infinite number as null; rapidjson's own Double writes nothing after the key, which breaks the JSON.
+		class Writer : public rapidjson::PrettyWriter<rapidjson::StringBuffer>
+		{
+		public:
+			using Base = rapidjson::PrettyWriter<rapidjson::StringBuffer>;
+			using Base::Base;
+
+			bool Double(double a_value) { return std::isfinite(a_value) ? Base::Double(a_value) : Base::Null(); }
+		};
 
 		void writeVector(Writer& a_writer, const btVector3& a_value)
 		{
@@ -114,7 +123,21 @@ namespace hdt
 			a_writer.Bool(a_motor.m_enableMotor);
 			a_writer.Key("servoEnabled");
 			a_writer.Bool(a_motor.m_servoMotor);
+			a_writer.Key("servoTarget");
+			a_writer.Double(a_motor.m_servoTarget);
+			a_writer.Key("targetVelocity");
+			a_writer.Double(a_motor.m_targetVelocity);
+			a_writer.Key("maxMotorForce");
+			a_writer.Double(a_motor.m_maxMotorForce);
 			a_writer.EndObject();
+		}
+
+		void writeFlags(Writer& a_writer, const bool (&a_flags)[3])
+		{
+			a_writer.StartArray();
+			for (const bool flag : a_flags)
+				a_writer.Bool(flag);
+			a_writer.EndArray();
 		}
 
 		void writeGeneric6Dof(Writer& a_writer, Generic6DofConstraint& a_constraint)
@@ -140,20 +163,31 @@ namespace hdt
 			a_writer.Key("stopCFM");
 			writeVector(a_writer, linear->m_stopCFM);
 			a_writer.Key("springEnabled");
-			a_writer.StartArray();
-			for (const bool enabled : linear->m_enableSpring)
-				a_writer.Bool(enabled);
-			a_writer.EndArray();
+			writeFlags(a_writer, linear->m_enableSpring);
 			a_writer.Key("springStiffness");
 			writeVector(a_writer, linear->m_springStiffness);
+			a_writer.Key("springStiffnessLimited");
+			writeFlags(a_writer, linear->m_springStiffnessLimited);
 			a_writer.Key("springDamping");
 			writeVector(a_writer, linear->m_springDamping);
+			a_writer.Key("springDampingLimited");
+			writeFlags(a_writer, linear->m_springDampingLimited);
 			a_writer.Key("equilibrium");
 			writeVector(a_writer, linear->m_equilibriumPoint);
 			a_writer.Key("nonHookeanStiffness");
 			writeVector(a_writer, linear->m_nonHookeanStiffness);
 			a_writer.Key("nonHookeanDamping");
 			writeVector(a_writer, linear->m_nonHookeanDamping);
+			a_writer.Key("motorEnabled");
+			writeFlags(a_writer, linear->m_enableMotor);
+			a_writer.Key("servoEnabled");
+			writeFlags(a_writer, linear->m_servoMotor);
+			a_writer.Key("servoTarget");
+			writeVector(a_writer, linear->m_servoTarget);
+			a_writer.Key("targetVelocity");
+			writeVector(a_writer, linear->m_targetVelocity);
+			a_writer.Key("maxMotorForce");
+			writeVector(a_writer, linear->m_maxMotorForce);
 			a_writer.EndObject();
 
 			a_writer.Key("angular");
@@ -201,6 +235,12 @@ namespace hdt
 			a_writer.Double(a_constraint.m_damping);
 			a_writer.Key("equilibrium");
 			a_writer.Double(a_constraint.m_equilibriumPoint);
+			a_writer.Key("oldDiff");
+			a_writer.Double(a_constraint.oldDiff());
+			a_writer.Key("rigToLocalA");
+			writeTransform(a_writer, a_constraint.m_boneA->m_rigToLocal);
+			a_writer.Key("rigToLocalB");
+			writeTransform(a_writer, a_constraint.m_boneB->m_rigToLocal);
 		}
 
 		void writeSolverInfo(Writer& a_writer, const btContactSolverInfo& a_info)
@@ -284,8 +324,11 @@ namespace hdt
 		document.ParseStream(wrapper);
 		stream.close();
 		if (document.HasParseError() || !document.IsObject()) {
-			std::filesystem::remove(kRequestFile, error);
-			logger::warn("[Trace] Ignoring unreadable trace request");
+			// A running trace leaves it alone: it may be a request still being written.
+			if (!m_active) {
+				std::filesystem::remove(kRequestFile, error);
+				logger::warn("[Trace] Ignoring unreadable trace request");
+			}
 			return false;
 		}
 
@@ -293,7 +336,10 @@ namespace hdt
 		const bool stop = (document.HasMember("stop") && document["stop"].IsBool() && document["stop"].GetBool()) || (hasSteps && document["steps"].GetUint() == 0);
 		if (m_active && !stop)
 			return false;
-		std::filesystem::remove(kRequestFile, error);
+		if (!std::filesystem::remove(kRequestFile, error) && !stop) {
+			logger::warn("[Trace] Ignoring a trace request that cannot be removed, so it would start again: {}", error.message());
+			return false;
+		}
 
 		a_request = {};
 		a_request.stop = stop;
@@ -398,6 +444,14 @@ namespace hdt
 		std::error_code error;
 		std::filesystem::create_directories(kTraceDirectory, error);
 		const auto binPath = kTraceDirectory / (m_request.name + ".bin");
+		const auto headerPath = kTraceDirectory / (m_request.name + ".json");
+		for (const auto& path : { binPath, headerPath }) {
+			if (std::filesystem::exists(path, error) && !std::filesystem::is_regular_file(path, error)) {
+				logger::warn("[Trace] Refusing '{}': {} is not a file", m_request.name, path.string());
+				reset();
+				return false;
+			}
+		}
 		m_bin.open(binPath, std::ios::binary | std::ios::trunc);
 		if (!m_bin) {
 			logger::warn("[Trace] Cannot open {}", binPath.string());
@@ -534,6 +588,12 @@ namespace hdt
 			finish("stopped");
 	}
 
+	void TraceRecorder::bodyRemoved(const btRigidBody& a_body)
+	{
+		if (m_active && m_bodyIndex.contains(&a_body))
+			finish("body removed");
+	}
+
 	void TraceRecorder::finish(const char* a_reason)
 	{
 		m_bin.close();
@@ -597,8 +657,10 @@ namespace hdt
 		writer.String("per body float32[26]: position(3) rotationXYZW(4) linearVelocity(3) angularVelocity(3) interpolationLinearVelocity(3) interpolationAngularVelocity(3) totalForce(3) totalTorque(3) kinematic(1.0 or 0.0)");
 		writer.Key("post");
 		writer.String("per body float32[13]: position(3) rotationXYZW(4) linearVelocity(3) angularVelocity(3)");
+		writer.Key("stepBytes");
+		writer.Uint64(stepRecordBytes(m_bodiesJson.size()));
 		writer.Key("stepOrder");
-		writer.String("stepHeader, pre for every body, post for every body; repeated per step. The file may end inside a record: trust stepsRecorded, not the file size");
+		writer.String("stepHeader, pre for every body, post for every body; repeated per step. Once ended is not \"running\", stepsRecorded is the step count. A header still \"running\" means the trace was cut off: read the whole stepBytes records and ignore a partial record at the end");
 		writer.Key("forces");
 		writer.String("totalForce and totalTorque are read before the step and already include gravity and wind, so a replay that applies them must not also apply the body's gravity");
 		writer.Key("boundary");
@@ -620,12 +682,19 @@ namespace hdt
 		writer.EndArray();
 		writer.EndObject();
 
+		// Staged and renamed into place, so a failed write keeps the previous header readable.
 		const auto path = kTraceDirectory / (m_request.name + ".json");
-		std::ofstream out(path, std::ios::trunc);
+		auto staged = path;
+		staged += ".tmp";
+		std::ofstream out(staged, std::ios::trunc);
 		out << buffer.GetString();
-		out.flush();
-		if (!out) {
+		out.close();
+		std::error_code error;
+		if (out)
+			std::filesystem::rename(staged, path, error);
+		if (!out || error) {
 			logger::warn("[Trace] Cannot write {}", path.string());
+			std::filesystem::remove(staged, error);
 			return false;
 		}
 		return true;

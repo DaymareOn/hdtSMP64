@@ -49,6 +49,7 @@ namespace hdt
 
 	SkinnedMeshWorld::~SkinnedMeshWorld()
 	{
+		m_trace.stop();
 		for (auto system : m_systems) {
 			for (int i = 0; i < system->m_meshes.size(); ++i)
 				removeCollisionObject(system->m_meshes[i].get());
@@ -119,8 +120,10 @@ namespace hdt
 		for (int i = 0; i < system->m_constraints.size(); ++i)
 			if (system->m_constraints[i]->m_constraint)
 				removeConstraint(system->m_constraints[i]->m_constraint);
-		for (int i = 0; i < system->m_bones.size(); ++i)
+		for (int i = 0; i < system->m_bones.size(); ++i) {
+			m_trace.bodyRemoved(system->m_bones[i]->m_rig);
 			removeRigidBody(&system->m_bones[i]->m_rig);
+		}
 
 		std::swap(*idx, m_systems.back());
 		m_systems.pop_back();

@@ -23,6 +23,9 @@ namespace hdt
 		float m_damping;
 		float m_equilibriumPoint;
 
+		/// The previous step's distance from equilibrium, which the next step's spring and damping forces use.
+		float oldDiff() const { return m_oldDiff; }
+
 	protected:
 		float m_oldDiff;
 
