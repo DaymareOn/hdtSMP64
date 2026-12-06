@@ -13,7 +13,8 @@ OverrideManager* hdt::Override::OverrideManager::GetSingleton()
 
 bool checkPapyrusExtension()
 {
-	std::ofstream ifs("Data/Scripts/DynamicHDT.pex", std::ios::in | std::ios::_Nocreate);
+	// Opened for reading only: a script file the mod manager made read-only is still installed.
+	std::ifstream ifs("Data/Scripts/DynamicHDT.pex", std::ios::in);
 	if (!ifs || !ifs.is_open()) {
 		g_hasPapyrusExtension = false;
 		return false;
