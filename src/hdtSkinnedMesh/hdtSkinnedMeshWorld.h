@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Profiling.h"
 #include "hdtSkinnedMeshSystem.h"
 #include "hdtSkyrimSystem.h"
 #include "hdtTraceRecorder.h"
@@ -36,6 +37,8 @@ namespace hdt
 			if (n == 0)
 				return;
 
+			HDT_ZONE("hdtSMP64::ReadAllTransforms");
+
 			m_timeSteps.resize(n);
 
 			// processSkeletonRoot must be ran synchronously to avoid race issues
@@ -49,11 +52,14 @@ namespace hdt
 
 		void writeTransform()
 		{
+			HDT_ZONE("hdtSMP64::WriteAllTransforms");
+
 			for (size_t i = 0; i < m_systems.size(); ++i) m_systems[i]->writeTransform();
 		}
 
 		void applyGravity() override;
 		void applyWind(btScalar timeStep);
+		void internalSingleStepSimulation(btScalar timeStep) override;
 		void stepAndTrace(btScalar timeStep);
 		void beginTraceIfRequested();
 
