@@ -46,6 +46,8 @@ static void __float32(float* __restrict out, const uint16_t in)
 namespace hdt
 {
 	static constexpr float PI = 3.1415926535897932384626433832795f;
+	static constexpr float kMinFrameRotationRad = 1e-6f;
+	static constexpr float kMinFrameTranslationSq = 1e-8f;  // squared game units
 
 	btEmptyShape SkyrimSystemCreator::BoneTemplate::emptyShape[1];
 
@@ -181,15 +183,15 @@ namespace hdt
 			return SkyrimSystem::dampRootRotation(timeStep);
 		}
 
-		if (!m_localSpaceActive || timeStep <= RESET_PHYSICS) {
-			// Snap on engage/reset instead of cancelling a partial delta.
+		if (!m_localSpaceActive || timeStep <= RESET_PHYSICS || SkyrimPhysicsWorld::get()->m_resetPc > 0) {
+			// Snap on engage/reset (including the first-to-third person switch) instead of cancelling a partial delta.
 			m_localSpaceActive = true;
 			m_localSpaceRef = nullptr;  // re-resolve in case the skeleton was rebuilt
 			timeStep = RESET_PHYSICS;
 		}
 
 		if (!m_localSpaceRef) {
-			auto ref = findNode(m_skeleton.get(), "NPC Root [Root]");
+			auto ref = findNode(m_skeleton.get(), kNpcRootNodeName);
 			m_localSpaceRef = hdt::make_nismart(ref ? ref : m_skeleton.get());
 		}
 
@@ -202,7 +204,7 @@ namespace hdt
 			const btQuaternion deltaRotation = rotation * m_localSpaceRotation.inverse();
 			const btVector3 deltaPosition = position - m_localSpacePosition;
 
-			if (deltaRotation.getAngleShortestPath() > 1e-6f || deltaPosition.length2() > 1e-8f) {
+			if (deltaRotation.getAngleShortestPath() > kMinFrameRotationRad || deltaPosition.length2() > kMinFrameTranslationSq) {
 				const btMatrix3x3 basis(deltaRotation);
 				btTransform delta;
 				delta.setBasis(basis);
@@ -324,8 +326,7 @@ namespace hdt
 
 		auto meshNameMap = file->second;
 
-		constexpr uint32_t playerFormID = 0x14;
-		const bool isPlayer = skeleton->GetUserData() && skeleton->GetUserData()->formID == playerFormID;
+		const bool isPlayer = skeleton->GetUserData() && skeleton->GetUserData()->formID == kPlayerFormID;
 		if (isPlayer) {
 			m_mesh = RE::make_smart<PlayerSkyrimSystem>(skeleton);
 		} else {

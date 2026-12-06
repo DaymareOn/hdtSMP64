@@ -65,6 +65,7 @@ namespace hdt
 		RE::BSTEventSource<PluginShutdownEvent> m_shutdownDispatcher;
 
 		std::atomic<bool> m_playerBodyCameraDriven{ false };
+		HMODULE m_cameraDriverModule = nullptr;  // main thread only
 
 		SKSE::PluginHandle m_sksePluginHandle;
 		SKSE::MessagingInterface* m_skseMessagingInterface;

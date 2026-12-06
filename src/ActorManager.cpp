@@ -113,7 +113,7 @@ namespace hdt
 			}
 		}
 
-		return findNode(skeleton, shouldFix ? "NPC Root [Root]" : "NPC");
+		return findNode(skeleton, shouldFix ? kNpcRootNodeName : "NPC");
 	}
 
 	namespace
@@ -1187,8 +1187,7 @@ namespace hdt
 
 	bool ActorManager::Skeleton::isPlayerCharacter() const
 	{
-		constexpr uint32_t playerFormID = 0x14;
-		return skeletonOwner.get() == RE::PlayerCharacter::GetSingleton() || (skeleton->GetUserData() && skeleton->GetUserData()->formID == playerFormID);
+		return skeletonOwner.get() == RE::PlayerCharacter::GetSingleton() || (skeleton->GetUserData() && skeleton->GetUserData()->formID == kPlayerFormID);
 	}
 
 	bool ActorManager::Skeleton::isInPlayerView()
@@ -1242,7 +1241,7 @@ namespace hdt
 	{
 		if (npc) {
 			// This works for lurker skeletons.
-			auto rootNode = findNode(npc.get(), "NPC Root [Root]");
+			auto rootNode = findNode(npc.get(), kNpcRootNodeName);
 			if (rootNode) {
 				return std::optional<RE::NiPoint3>(rootNode->world.translate);
 			}

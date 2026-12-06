@@ -3,6 +3,8 @@
 #include "ExternalOwner.h"
 #include "dhdtPapyrusFunctions.h"
 
+#include <intrin.h>
+
 hdt::PluginInterfaceImpl hdt::g_pluginInterface;
 
 void hdt::PluginInterfaceImpl::addListener(IPreStepListener* l)
@@ -93,8 +95,40 @@ void hdt::PluginInterfaceImpl::removeShutdownListener(IShutdownListener* l)
 	m_shutdownDispatcher.RemoveEventSink(l);
 }
 
+namespace
+{
+	HMODULE moduleAt(const void* address)
+	{
+		HMODULE module = nullptr;
+		GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+			static_cast<LPCWSTR>(address), &module);
+		return module;
+	}
+
+	std::string moduleName(HMODULE module)
+	{
+		wchar_t path[MAX_PATH]{};
+		if (!module || !GetModuleFileNameW(module, path, MAX_PATH)) {
+			return "an unknown module";
+		}
+		std::wstring_view name(path);
+		name.remove_prefix(name.find_last_of(L"\\/") + 1);
+		return SKSE::stl::utf16_to_utf8(name).value_or("an unknown module");
+	}
+}
+
 void hdt::PluginInterfaceImpl::setPlayerBodyCameraDriven(bool active)
 {
+	const HMODULE caller = moduleAt(_ReturnAddress());
+	if (m_cameraDriverModule && caller != m_cameraDriverModule) {
+		logger::warn("Ignored setPlayerBodyCameraDriven({}) from {}: {} drives the player's body", active,
+			moduleName(caller), moduleName(m_cameraDriverModule));
+		return;
+	}
+	if (active != m_playerBodyCameraDriven.load()) {
+		logger::info("{} {} the player's camera-driven body", moduleName(caller), active ? "engaged" : "released");
+	}
+	m_cameraDriverModule = active ? caller : nullptr;
 	m_playerBodyCameraDriven.store(active);
 }
 

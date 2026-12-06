@@ -57,7 +57,7 @@ namespace Hooks
 					}
 				}
 
-				if (userData->formID == 0x14) {
+				if (userData->formID == hdt::kPlayerFormID) {
 					needRegularCall = false;
 				}
 			}
