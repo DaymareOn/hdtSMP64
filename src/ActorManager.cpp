@@ -1,5 +1,6 @@
 
 #include "ActorManager.h"
+#include "PluginInterfaceImpl.h"
 #include "WeatherManager.h"
 #include "dhdtOverrideManager.h"
 #include "hdtDefaultBBP.h"
@@ -32,6 +33,33 @@ namespace hdt
 
 		return false;
 	};
+
+	// Returns true when the actor currently has an active Invisibility magic effect --- i.e. the game is
+	// rendering it invisible. We test the effect archetype rather than the actor's alpha because alpha also
+	// dips during ordinary spawn/cell fade-in, which must NOT hide the hair. Inactive and dispelled effects
+	// are skipped so the result flips off the instant invisibility breaks (attacking, activating, etc.).
+	static bool actorHasActiveInvisibility(RE::Actor* actor)
+	{
+		if (!actor)
+			return false;
+
+		// AsMagicTarget() locates the MagicTarget subobject at the game-version-dependent runtime offset;
+		// the compile-time upcast (actor->GetActiveEffectList()) points into the wrong bytes and crashes.
+		auto* effects = actor->AsMagicTarget()->GetActiveEffectList();
+		if (!effects)
+			return false;
+
+		for (auto* ae : *effects) {
+			if (!ae || ae->flags.any(RE::ActiveEffect::Flag::kInactive, RE::ActiveEffect::Flag::kDispelled))
+				continue;
+
+			const auto* base = ae->GetBaseObject();
+			if (base && base->GetArchetype() == RE::EffectArchetype::kInvisibility)
+				return true;
+		}
+
+		return false;
+	}
 
 	class HairVisitor  // public RE::InventoryChanges::IItemChangeVisitor
 	{
@@ -86,6 +114,53 @@ namespace hdt
 		}
 
 		return findNode(skeleton, shouldFix ? "NPC Root [Root]" : "NPC");
+	}
+
+	namespace
+	{
+		class SkyrimMeshClaimContext : public IMeshClaimContext
+		{
+		public:
+			SkyrimMeshClaimContext(MeshKind a_kind, RE::NiNode* a_skeleton, RE::NiAVObject* a_model, const char* a_physicsFile, const std::unordered_map<RE::BSFixedString, RE::BSFixedString>& a_renameMap) :
+				m_kind(a_kind),
+				m_skeleton(a_skeleton),
+				m_model(a_model),
+				m_physicsFile(a_physicsFile),
+				m_renameMap(a_renameMap)
+			{}
+
+			virtual MeshKind getKind() const override { return m_kind; }
+			virtual const char* getPhysicsFile() const override { return m_physicsFile; }
+			virtual RE::NiNode* getSkeleton() const override { return m_skeleton; }
+			virtual RE::NiAVObject* getModel() const override { return m_model; }
+
+			virtual RE::Actor* getActor() const override
+			{
+				if (!m_skeleton) {
+					return nullptr;
+				}
+
+				RE::TESObjectREFR* owner = m_skeleton->GetUserData();
+				return owner ? owner->As<RE::Actor>() : nullptr;
+			}
+
+			virtual const char* getMergedBoneName(const char* a_originalName) const override
+			{
+				if (!a_originalName) {
+					return nullptr;
+				}
+
+				const auto iter = m_renameMap.find(RE::BSFixedString(a_originalName));
+				return iter != m_renameMap.end() ? iter->second.c_str() : nullptr;
+			}
+
+		private:
+			MeshKind m_kind;
+			RE::NiNode* m_skeleton;
+			RE::NiAVObject* m_model;
+			const char* m_physicsFile;
+			const std::unordered_map<RE::BSFixedString, RE::BSFixedString>& m_renameMap;
+		};
 	}
 
 	ActorManager::ActorManager()
@@ -195,6 +270,10 @@ namespace hdt
 
 	RE::BSEventNotifyControl ActorManager::ProcessEvent(const Events::ShutdownEvent*, RE::BSTEventSource<Events::ShutdownEvent>*)
 	{
+		if (!m_shutdown) {
+			g_pluginInterface.onShutdown();
+		}
+
 		m_shutdown = true;
 		std::lock_guard<decltype(m_lock)> l(m_lock);
 
@@ -367,6 +446,32 @@ namespace hdt
 		return RE::PlayerCamera::GetSingleton()->cameraRoot.get();
 	}
 
+	void ActorManager::Skeleton::updateHairInvisibility(bool featureEnabled)
+	{
+		// Target state: hide only when the feature is on AND the owning actor is invisible. The caller also
+		// invokes us once with featureEnabled=false the frame the toggle is switched off, where hide stays
+		// false and we un-cull any parts a previous invisibility had hidden.
+		bool hide = false;
+		if (featureEnabled) {
+			const auto actor = skyrim_cast<RE::Actor*>(skeletonOwner.get());
+			hide = actorHasActiveInvisibility(actor);
+		}
+
+		for (auto& headPart : head.headParts) {
+			// Only FSMP-driven physics hair gets re-skinned in a way that escapes the invisibility shader;
+			// static face parts are left to the game. Skip parts with no live geometry.
+			if (!headPart.headPart || (!headPart.m_hasDynamicPhysics && !headPart.hiddenForInvisibility))
+				continue;
+
+			const bool wantHidden = hide && headPart.m_hasDynamicPhysics;
+			if (wantHidden == headPart.hiddenForInvisibility)
+				continue;
+
+			headPart.headPart->SetAppCulled(wantHidden);
+			headPart.hiddenForInvisibility = wantHidden;
+		}
+	}
+
 	// @brief This function is called by different events, with different locking needs, and is therefore extracted from the events.
 	void ActorManager::setSkeletonsActive(const bool updateMetrics)
 	{
@@ -395,6 +500,19 @@ namespace hdt
 		const auto cameraPosition = cameraTransform.translate;
 		const auto cameraOrientation = cameraTransform.rotate * RE::NiPoint3(0., 1., 0.);  // The camera matrix is relative to the world.
 		m_cameraPositionDuringFrame = cameraPosition;
+
+		// Precompute the screen-size threshold for this frame from the scene FOV (0 = feature disabled).
+		m_screenSizeThresholdScale = 0.f;
+		if (m_minScreenSizePercent > 0.f) {
+			if (auto* worldSceneGraph = RE::DrawWorld::GetSingleton().worldSceneGraph) {
+				const float cameraFOVDegrees = static_cast<RE::BSSceneGraph*>(worldSceneGraph)->GetRuntimeData().cameraFOV;
+				if (cameraFOVDegrees > 0.f && cameraFOVDegrees < 180.f) {
+					const float tanHalfFOV = std::tan(cameraFOVDegrees * std::numbers::pi_v<float> / 360.f);
+					const float fraction = m_minScreenSizePercent * 0.01f;  // percent -> fraction of screen height
+					m_screenSizeThresholdScale = fraction * fraction * tanHalfFOV * tanHalfFOV;
+				}
+			}
+		}
 
 		for (auto& skel : m_skeletons)
 			skel.calculateDistanceAndOrientationDifferenceFromSource(cameraPosition, cameraOrientation);
@@ -430,7 +548,20 @@ namespace hdt
 
 		activeSkeletons = 0;
 		const float minCullingDistance2 = m_minCullingDistance * m_minCullingDistance;
+
+		// Decide ONCE per frame whether to run the hair-invisibility pass, so a disabled feature costs
+		// nothing per skeleton beyond a predicted branch. We still run it for the single frame right after
+		// the toggle is switched off (m_hairInvisibilityEngaged was set last frame) to un-cull any hair we
+		// had hidden; from then on it stays off until re-enabled.
+		const bool doHairInvisibility = m_hideSMPHairWhenInvisible || m_hairInvisibilityEngaged;
+		m_hairInvisibilityEngaged = m_hideSMPHairWhenInvisible;
+
 		for (auto& i : m_skeletons) {
+			// Keep physics-hair visibility in sync with the actor's invisibility state. Runs for every
+			// skeleton (even budget-culled ones); the whole pass is skipped while the feature is off.
+			if (doHairInvisibility)
+				i.updateHairInvisibility(m_hideSMPHairWhenInvisible);
+
 			// When enabled, skip physics for dead non-player actors to save performance.
 			bool skipDeadActor = false;
 			if (m_skipDeadActors && !i.isPlayerCharacter()) {
@@ -592,6 +723,15 @@ namespace hdt
 		}
 		m_physics = nullptr;
 		m_hasDynamicPhysics = false;
+		releaseClaim();
+	}
+
+	void ActorManager::PhysicsItem::releaseClaim()
+	{
+		if (m_claim) {
+			m_claim->release();
+			m_claim.reset();
+		}
 	}
 
 	ActorManager::ItemState ActorManager::PhysicsItem::state() const
@@ -617,6 +757,27 @@ namespace hdt
 	{
 		if (m_physics)
 			m_physics->m_windFactor = a_windFactor;
+	}
+
+	RE::BSTSmartPointer<SkyrimSystem> ActorManager::PhysicsItem::createSystem(MeshKind kind, RE::NiNode* skeleton, RE::NiAVObject* model, std::unordered_map<RE::BSFixedString, RE::BSFixedString>&& renameMap, SkyrimSystem* oldSystem)
+	{
+		releaseClaim();
+
+		if (physicsFile.first.empty()) {
+			return nullptr;
+		}
+
+		if (skeleton) {
+			const SkyrimMeshClaimContext context(kind, skeleton, model, physicsFile.first.c_str(), renameMap);
+			const auto* ref = skeleton->GetUserData();
+			if (auto claim = ExternalOwnerRegistry::instance().tryClaim(context, ref ? ref->GetFormID() : 0)) {
+				logger::info("External mesh owner {} took over physics file {}.", claim->ownerName(), physicsFile.first.c_str());
+				m_claim = std::move(claim);
+				return nullptr;
+			}
+		}
+
+		return SkyrimSystemCreator().createOrUpdateSystem(skeleton, model, &physicsFile, std::move(renameMap), oldSystem);
 	}
 
 	std::vector<ActorManager::Skeleton>& ActorManager::getSkeletons()
@@ -873,7 +1034,7 @@ namespace hdt
 		if (!isFirstPersonSkeleton(skeleton.get())) {
 			// FIXME we probably could simplify this by using findNode as surely we don't attach Armors to lurkers skeleton?
 			auto renameMap = armor.renameMap;
-			auto system = SkyrimSystemCreator().createOrUpdateSystem(getNpcNode(skeleton.get()), attachedNode, &armor.physicsFile, std::move(renameMap), nullptr);
+			auto system = armor.createSystem(MeshKind::Armor, getNpcNode(skeleton.get()), attachedNode, std::move(renameMap), nullptr);
 			if (system) {
 				armor.setPhysics(system, isActive);
 				hasPhysics = true;
@@ -1057,6 +1218,21 @@ namespace hdt
 		if (!skeleton3D || (camera && !camera->NodeInFrustum(skeleton3D)))
 			return false;
 
+		// Skip non-player skeletons whose projected bounding sphere is below the screen-size threshold.
+		// screenFraction < minFraction <=> r / (distance * tan(fov/2)) < fr <=> r^2 < fr^2 * distance^2 * tan(fov/2)^2
+		if (manager->m_screenSizeThresholdScale > 0.f) {
+			const auto& bound = skeleton3D->worldBound;
+			const auto cameraToBound = bound.center - manager->m_cameraPositionDuringFrame;
+			const float distanceToBound2 = cameraToBound.x * cameraToBound.x + cameraToBound.y * cameraToBound.y + cameraToBound.z * cameraToBound.z;
+
+			if (distanceToBound2 > bound.radius * bound.radius) {
+				// Use the nearest point on the sphere for a conservative size estimate.
+				const float visibleDistance = std::sqrt(distanceToBound2) - bound.radius;
+				if (bound.radius * bound.radius < manager->m_screenSizeThresholdScale * visibleDistance * visibleDistance)
+					return false;
+			}
+		}
+
 		RE::NiPoint3 hitLocation;
 		auto* obstacle = Actor_CalculateLOS(owner, &manager->m_cameraPositionDuringFrame, &hitLocation, 6.28f);
 		return !obstacle;  // If obstacle, we hit something on the path
@@ -1131,7 +1307,7 @@ namespace hdt
 			i.clearPhysics();
 			if (!isFirstPersonSkeleton(skeleton.get())) {
 				auto renameMap = i.renameMap;
-				auto system = SkyrimSystemCreator().createOrUpdateSystem(npc.get(), i.armorWorn.get(), &i.physicsFile, std::move(renameMap), nullptr);
+				auto system = i.createSystem(MeshKind::Armor, npc.get(), i.armorWorn.get(), std::move(renameMap), nullptr);
 				if (system) {
 					i.setPhysics(system, isActive);
 					hasPhysics = true;
@@ -1144,7 +1320,7 @@ namespace hdt
 	// Reload meshes without entirely wiping their physics
 	void ActorManager::Skeleton::softReloadMeshes()
 	{
-		auto reloadPhysicsItem = [&](auto& item, RE::NiAVObject* model, const auto& renameMapSrc, bool itemActive) {
+		auto reloadPhysicsItem = [&](auto& item, RE::NiAVObject* model, const auto& renameMapSrc, bool itemActive, MeshKind kind) {
 			RE::BSTSmartPointer<SkyrimSystem> oldSystem = item.m_physics;
 			item.clearPhysics();
 
@@ -1153,7 +1329,7 @@ namespace hdt
 			}
 
 			auto renameMap = renameMapSrc;
-			auto system = SkyrimSystemCreator().createOrUpdateSystem(npc.get(), model, &item.physicsFile, std::move(renameMap), nullptr);
+			auto system = item.createSystem(kind, npc.get(), model, std::move(renameMap), nullptr);
 
 			if (system) {
 				system->block_resetting = true;
@@ -1168,7 +1344,7 @@ namespace hdt
 		};
 
 		for (auto& armor : armors) {
-			reloadPhysicsItem(armor, armor.armorWorn.get(), armor.renameMap, isActive);
+			reloadPhysicsItem(armor, armor.armorWorn.get(), armor.renameMap, isActive, MeshKind::Armor);
 		}
 
 		if (isFirstPersonSkeleton(skeleton.get()) || !head.headNode) {
@@ -1189,7 +1365,7 @@ namespace hdt
 				continue;
 			}
 
-			reloadPhysicsItem(headPart, head.headNode.get(), head.renameMap, isActive && head.isActive);
+			reloadPhysicsItem(headPart, head.headNode.get(), head.renameMap, isActive && head.isActive, MeshKind::HeadPart);
 		}
 	}
 
@@ -1231,7 +1407,7 @@ namespace hdt
 			logger::debug("Try create system for headpart {} physics file {}.", headPart.headPart->name, headPart.physicsFile.first.c_str());
 			physicsDupes.insert(headPart.physicsFile.first);
 			auto renameMap = this->head.renameMap;
-			auto system = SkyrimSystemCreator().createOrUpdateSystem(npc.get(), this->head.headNode.get(), &headPart.physicsFile, std::move(renameMap), nullptr);
+			auto system = headPart.createSystem(MeshKind::HeadPart, npc.get(), this->head.headNode.get(), std::move(renameMap), nullptr);
 			if (system) {
 				logger::debug("Success.");
 				headPart.setPhysics(system, isActive);

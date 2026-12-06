@@ -153,6 +153,7 @@ namespace hdt
 			BT_PROFILE("HDTSMP_doUpdate2ndStep");
 			updateActiveState();
 			auto offset = applyTranslationOffset();
+			setTraceFrameOffset(offset);
 			stepSimulation(remainingTimeStep, 0, tick);
 			restoreTranslationOffset(offset);
 			m_accumulatedInterval = 0;
@@ -344,12 +345,14 @@ namespace hdt
 			startTime = ticks.QuadPart;
 		}
 
-		std::lock_guard<decltype(m_lock)> l(m_lock);
+		std::unique_lock<decltype(m_lock)> l(m_lock);
 
 		float interval = (m_useRealTime ? RE::BSTimer::GetSingleton()->realTimeDelta : RE::BSTimer::GetSingleton()->delta);
+		float steppedInterval = 0.0f;
 
 		if (interval > FLT_EPSILON && !m_suspended && !m_systems.empty()) {
 			doUpdate(interval);
+			steppedInterval = interval;
 		} else if (m_suspended && !m_loading) {
 			writeTransform();
 		}
@@ -361,6 +364,9 @@ namespace hdt
 			// float ticks_per_ms = static_cast<float>(ticks.QuadPart) * 1e-3;
 			m_SMPProcessingTimeInMainLoop = (endTime - startTime) / static_cast<float>(ticks.QuadPart) * 1e3f;
 		}
+
+		l.unlock();
+		g_pluginInterface.onFrame({ m_suspended.load(), steppedInterval });
 
 		return RE::BSEventNotifyControl::kContinue;
 	}
@@ -396,10 +402,11 @@ namespace hdt
 
 			m_averageSMPProcessingTimeInMainLoop = (m_averageSMPProcessingTimeInMainLoop * (m_sampleSize - 1) + instFpsImpact) / m_sampleSize;
 
-			// Smooth the individual components for logging so the math adds up perfectly visually
-			static float avgSetupTime = 0.0f;
-			static float avgWaitTime = 0.0f;
-			static float avgWriteTime = 0.0f;
+			// Smooth the individual components for logging so the math adds up perfectly visually. Kept in
+			// members (not function-local static variables) so the in-game Perf tab / overlay can read the live breakdown.
+			float& avgSetupTime = m_avgSetupMs;
+			float& avgWaitTime = m_avgWaitMs;
+			float& avgWriteTime = m_avgWriteMs;
 
 			avgSetupTime = (avgSetupTime * (m_sampleSize - 1) + instSetupTime) / m_sampleSize;
 			avgWaitTime = (avgWaitTime * (m_sampleSize - 1) + instWaitTime) / m_sampleSize;
@@ -429,6 +436,8 @@ namespace hdt
 				m_pendingTransformUpdate = false;
 			}
 		}
+
+		g_pluginInterface.onFrameSync();
 
 		return RE::BSEventNotifyControl::kContinue;
 	}
