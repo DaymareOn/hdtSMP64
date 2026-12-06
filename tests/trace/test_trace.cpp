@@ -155,19 +155,25 @@ TEST_CASE("header: written when the trace starts, so an interrupted trace can be
 	{
 		std::ofstream(binPath("t_interrupted"), std::ios::binary | std::ios::app) << "partial";
 	}
-	const auto bin = readBin("t_interrupted");
-	const size_t fixedBytes = stepRecordBytes(1);
-	const size_t contactBytes = 2 * sizeof(int32_t) + 18 * sizeof(float);
-	size_t offset = 0;
-	int records = 0;
-	while (offset + fixedBytes <= bin.size()) {
-		const size_t size = fixedBytes + readAt<uint32_t>(bin, offset + fixedBytes - sizeof(uint32_t)) * contactBytes;
-		if (offset + size > bin.size())
-			break;
-		offset += size;
-		++records;
+	CHECK(wholeRecords(readBin("t_interrupted"), 1) == 2);
+
+	// A record carrying a state block is longer; the reader follows its byte count.
+	{
+		Scene scene;
+		scene.bones = { makeBone("A", 1.0f) };
+		hdt::TraceRecorder recorder;
+		REQUIRE(scene.begin(recorder, "t_interrupted_state", "", 5));
+		step(recorder, scene.solverInfo);
+		scene.bones[0]->m_rig.setMassProps(4.0f, btVector3(1, 1, 1));
+		step(recorder, scene.solverInfo);
 	}
-	CHECK(records == 2);
+	{
+		std::ofstream(binPath("t_interrupted_state"), std::ios::binary | std::ios::app) << "partial";
+	}
+	const auto bin = readBin("t_interrupted_state");
+	REQUIRE((readAt<uint32_t>(bin, stepRecordBytes(1) + 20) & 2) != 0);
+	CHECK(bin.size() > 2 * stepRecordBytes(1) + 7);
+	CHECK(wholeRecords(bin, 1) == 2);
 }
 
 TEST_CASE("header: a body leaving the world ends the trace")
@@ -354,22 +360,29 @@ TEST_CASE("state: a stiff spring's history is only in the start snapshot")
 	spring.m_boneB = scene.bones[1].get();
 	scene.constraints.push_back(&spring);
 
+	spring.m_history = 0.75f;
+
 	hdt::TraceRecorder recorder;
-	REQUIRE(scene.begin(recorder, "t_spring_state", "", 2));
+	REQUIRE(scene.begin(recorder, "t_spring_state", "", 3));
 	step(recorder, scene.solverInfo);
+	spring.m_history = 0.5f;
+	step(recorder, scene.solverInfo);
+	spring.m_history = 0.25f;
 	spring.m_minDistance = 4.0f;
 	step(recorder, scene.solverInfo);
 
 	const auto bin = readBin("t_spring_state");
-	const size_t second = stepRecordBytes(2);
-	REQUIRE((readAt<uint32_t>(bin, second + 20) & 2) != 0);
+	const size_t plain = stepRecordBytes(2);
+	CHECK((readAt<uint32_t>(bin, plain + 20) & 2) == 0);
+	const size_t third = 2 * plain;
+	REQUIRE((readAt<uint32_t>(bin, third + 20) & 2) != 0);
 	rapidjson::Document state;
-	state.Parse(bin.data() + second + 28, readAt<uint32_t>(bin, second + 24));
+	state.Parse(bin.data() + third + 28, readAt<uint32_t>(bin, third + 24));
 	REQUIRE(state.IsObject());
 	const auto& value = state["constraints"][0]["value"];
 	CHECK(value["minDistance"].GetDouble() == doctest::Approx(4.0));
 	CHECK_FALSE(value.HasMember("oldDiff"));
-	CHECK(readHeader("t_spring_state")["constraints"][0].HasMember("oldDiff"));
+	CHECK(readHeader("t_spring_state")["constraints"][0]["oldDiff"].GetDouble() == doctest::Approx(0.75));
 }
 
 TEST_CASE("filter: the constraint holding a selected bone and its anchor are kept, the anchor marked boundary")

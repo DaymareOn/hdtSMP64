@@ -104,6 +104,34 @@ namespace repro
 		return value;
 	}
 
+	/// Counts the whole records of a .bin as a reader recovers them: each step header's state flag says whether a
+	/// byte count and state block follow, the contact count sizes the contact block, and a record that ends early is dropped.
+	inline size_t wholeRecords(const std::vector<char>& a_bin, size_t a_bodies, size_t a_meshes = 0, size_t a_meshVertices = 0)
+	{
+		const size_t bodyBytes = a_bodies * (26 + 13) * sizeof(float);
+		const size_t contactBytes = 2 * sizeof(int32_t) + 18 * sizeof(float);
+		const size_t meshBytes = a_meshes * sizeof(uint32_t) + a_meshVertices * 4 * sizeof(float);
+		size_t offset = 0;
+		size_t records = 0;
+		while (offset + 24 <= a_bin.size()) {
+			size_t size = 24;
+			if (readAt<uint32_t>(a_bin, offset + 20) & 2) {
+				if (offset + 28 > a_bin.size())
+					break;
+				size += sizeof(uint32_t) + readAt<uint32_t>(a_bin, offset + 24);
+			}
+			size += bodyBytes;
+			if (offset + size + sizeof(uint32_t) > a_bin.size())
+				break;
+			size += sizeof(uint32_t) + readAt<uint32_t>(a_bin, offset + size) * contactBytes + meshBytes;
+			if (offset + size > a_bin.size())
+				break;
+			offset += size;
+			++records;
+		}
+		return records;
+	}
+
 	inline void writeRequest(const std::string& a_json)
 	{
 		std::filesystem::create_directories(traceDirectory);

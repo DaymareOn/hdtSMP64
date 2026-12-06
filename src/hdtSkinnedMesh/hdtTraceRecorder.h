@@ -162,6 +162,8 @@ namespace hdt
 		size_t m_constraintCount = 0;
 		std::vector<TraceMesh> m_meshes;
 		std::vector<char> m_contactBlock;
+		uint64_t m_meshVertexCount = 0;
+		uint64_t m_recordStart = 0;  ///< Where the step being recorded starts in the .bin.
 		std::vector<btTypedConstraint*> m_constraints;
 		/// The last description written of each body, constraint and the solver, to detect what a frame changed.
 		std::vector<std::string> m_bodyState;

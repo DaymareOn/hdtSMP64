@@ -593,6 +593,7 @@ namespace hdt
 			std::for_each(mesh.noCollideWithBones.begin(), mesh.noCollideWithBones.end(), resolve);
 		}
 
+		m_meshVertexCount = meshVertices;
 		const uint64_t projectedBytes = stepRecordBytes(m_bones.size(), m_meshes.size(), meshVertices) * m_request.steps;
 		if (projectedBytes > kMaxTraceBytes) {
 			logger::warn("[Trace] Refusing '{}': {} steps of {} bodies would take {} MiB, over the {} MiB limit", m_request.name, m_request.steps, m_bones.size(), projectedBytes >> 20, kMaxTraceBytes >> 20);
@@ -712,6 +713,13 @@ namespace hdt
 			m_frameSolverInfo = nullptr;
 		}
 
+		m_recordStart = static_cast<uint64_t>(m_bin.tellp());
+		const uint64_t recordBytes = stepRecordBytes(m_bones.size(), m_meshes.size(), m_meshVertexCount) + (changes.empty() ? 0 : sizeof(uint32_t) + changes.size());
+		if (m_recordStart + recordBytes > kMaxTraceBytes) {
+			finish("size limit");
+			return;
+		}
+
 		uint32_t flags = (m_windEnabled && !btFuzzyZero(m_windSpeed.length())) ? kStepFlagWind : 0;
 		if (!changes.empty())
 			flags |= kStepFlagState;
@@ -802,6 +810,17 @@ namespace hdt
 		if (!m_active)
 			return;
 
+		// Contacts are known only now, so a record they push over the limit is cut off at its start.
+		const uint64_t restBytes = m_bones.size() * kPostFloatsPerBody * sizeof(float) + std::max<uint64_t>(m_contactBlock.size(), sizeof(uint32_t)) +
+		                           m_meshes.size() * sizeof(uint32_t) + m_meshVertexCount * kMeshVertexFloats * sizeof(float);
+		if (static_cast<uint64_t>(m_bin.tellp()) + restBytes > kMaxTraceBytes) {
+			m_bin.close();
+			std::error_code error;
+			std::filesystem::resize_file(kTraceDirectory / (m_request.name + ".bin"), m_recordStart, error);
+			finish("size limit");
+			return;
+		}
+
 		for (const auto& bone : m_bones) {
 			const btRigidBody& body = bone->m_rig;
 			const btVector3& position = body.getWorldTransform().getOrigin();
@@ -841,8 +860,6 @@ namespace hdt
 		}
 		if (++m_stepsRecorded >= m_request.steps)
 			finish("complete");
-		else if (static_cast<uint64_t>(m_bin.tellp()) > kMaxTraceBytes)
-			finish("size limit");
 	}
 
 	void TraceRecorder::stop()
@@ -895,6 +912,7 @@ namespace hdt
 		m_constraintCount = 0;
 		m_meshes.clear();
 		m_contactBlock.clear();
+		m_meshVertexCount = 0;
 		m_constraints.clear();
 		m_bodyState.clear();
 		m_constraintState.clear();
