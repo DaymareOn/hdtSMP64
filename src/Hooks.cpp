@@ -165,19 +165,22 @@ namespace Hooks
 		}
 	}
 
-	// Clamps a skinned shape's bone count to 8 at the engine's geometry-skinning read site.
-	// The game reads skinData->boneCount there to size a fixed hardware skinning buffer, so a
-	// larger count overruns it. We branch that site through a trampoline holding a hand-assembled
-	// byte patch that loads the count and forces it down to 8 when it exceeds 8, then jumps back.
-	// Only the count register differs by version (esi on SE/VR, ebp on AE), changing a few opcode bytes.
+	// Caps a skinned shape's bone count at 8 where the engine reads skinData->boneCount
+	// (SetBoneName_Hook separately guards FMD.bones[7]).
+	// A 5-byte branch at the site jumps to a 27-byte stub that loads the count, clamps it to 8 and jumps back.
+	// SE and VR keep the count in esi, AE in ebp; only the register bytes differ.
 	void BSFaceGenNiNodeHooks::ApplyBoneLimitFix()
 	{
-		// VR resolves the SE id (24330) through the VR address library rather than a hardcoded
-		// offset: a missing id then fails loudly at load instead of silently jumping to a bad
-		// address. The per-runtime VariantOffset is the byte offset of the patched instruction.
+#ifdef ENABLE_SKYRIM_VR
+		// Older VR Address Libraries lack id 24330; this names the version to install instead of failing on the id.
+		if (REL::Module::IsVR()) {
+			REL::IDDB::get().IsVRAddressLibraryAtLeastVersion("0.207.0", true);
+		}
+#endif
+		// Resolved through the address library on every runtime, VR included.
 		REL::Relocation<uintptr_t> GeometrySkinningBoneFix{ RELOCATION_ID(24330, 24836), REL::VariantOffset(0x58, 0x75, 0x58) };
 
-		// Pre-assembled replacement for the former Xbyak::CodeGenerator (27 bytes):
+		// Stub layout:
 		//   mov  reg, [rax+0x58]   ; read skinData->boneCount
 		//   cmp  reg, 8            ; compare against the limit
 		//   jle  +5                ; already <= 8: skip the clamp below
@@ -197,8 +200,7 @@ namespace Hooks
 #pragma pack(pop)
 		static_assert(sizeof(Patch) == 27, "Patch struct size mismatch");
 
-		// SE and VR use esi, AE uses ebp as the bone-count register; only a few bytes differ.
-		// IsAE() is false for VR, so VR takes the esi branch (same as the original xbyak code).
+		// IsAE() is false for VR, so VR takes the esi branch.
 		const bool isAE = REL::Module::IsAE();
 
 		Patch patch{};
