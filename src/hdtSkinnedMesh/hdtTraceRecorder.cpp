@@ -252,6 +252,14 @@ namespace hdt
 			return result.empty() ? std::string("trace") : result;
 		}
 
+		bool isRequestName(const std::string& a_name)
+		{
+			const std::string request = kRequestFile.stem().string();
+			return std::equal(a_name.begin(), a_name.end(), request.begin(), request.end(), [](char a_left, char a_right) {
+				return std::tolower(static_cast<unsigned char>(a_left)) == std::tolower(static_cast<unsigned char>(a_right));
+			});
+		}
+
 		void writeFloats(std::ofstream& a_out, const float* a_values, size_t a_count)
 		{
 			a_out.write(reinterpret_cast<const char*>(a_values), static_cast<std::streamsize>(a_count * sizeof(float)));
@@ -403,6 +411,10 @@ namespace hdt
 	{
 		reset();
 		m_request = a_request;
+		if (isRequestName(m_request.name)) {
+			logger::warn("[Trace] Refusing '{}': its header would replace the request file", m_request.name);
+			return false;
+		}
 
 		std::unordered_map<const btRigidBody*, size_t> allBodies;
 		for (size_t i = 0; i < a_bodies.size(); ++i)
@@ -654,6 +666,8 @@ namespace hdt
 		for (const TraceMesh& mesh : m_meshes)
 			writeFloats(m_bin, mesh.positions, static_cast<size_t>(mesh.vertexCount) * kMeshVertexFloats);
 
+		// Flushed so stepsRecorded never counts a step whose bytes are still buffered.
+		m_bin.flush();
 		if (!m_bin) {
 			logger::warn("[Trace] Write to {}.bin failed after {} steps", m_request.name, m_stepsRecorded);
 			finish("write error");
