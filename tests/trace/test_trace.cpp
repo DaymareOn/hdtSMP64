@@ -299,7 +299,7 @@ TEST_CASE("contacts: each contact point is recorded with its bodies and their ve
 	step(recorder);
 
 	const auto bin = readBin("t_contacts");
-	const size_t contactBytes = 2 * sizeof(int32_t) + 15 * sizeof(float);
+	const size_t contactBytes = 2 * sizeof(int32_t) + 18 * sizeof(float);
 	REQUIRE(bin.size() == stepRecordBytes(2) + contactBytes + stepRecordBytes(2));
 	const size_t count = stepRecordBytes(2) - sizeof(uint32_t);
 	CHECK(readAt<uint32_t>(bin, count) == 1);
@@ -307,12 +307,14 @@ TEST_CASE("contacts: each contact point is recorded with its bodies and their ve
 	CHECK(readAt<int32_t>(bin, contact) == 0);
 	CHECK(readAt<int32_t>(bin, contact + 4) == 1);
 	const size_t values = contact + 8;
-	CHECK(readAt<float>(bin, values + 2 * sizeof(float)) == doctest::Approx(0.25f));
-	CHECK(readAt<float>(bin, values + 5 * sizeof(float)) == doctest::Approx(1.0f));
-	CHECK(readAt<float>(bin, values + 6 * sizeof(float)) == doctest::Approx(-0.25f));
-	CHECK(readAt<float>(bin, values + 7 * sizeof(float)) == doctest::Approx(0.5f));
-	CHECK(readAt<float>(bin, values + 11 * sizeof(float)) == doctest::Approx(-3.0f));
-	CHECK(readAt<float>(bin, values + 14 * sizeof(float)) == doctest::Approx(0.0f));
+	CHECK(readAt<float>(bin, values) == doctest::Approx(1.0f));
+	CHECK(readAt<float>(bin, values + 2 * sizeof(float)) == doctest::Approx(0.0f));
+	CHECK(readAt<float>(bin, values + 5 * sizeof(float)) == doctest::Approx(0.25f));
+	CHECK(readAt<float>(bin, values + 8 * sizeof(float)) == doctest::Approx(1.0f));
+	CHECK(readAt<float>(bin, values + 9 * sizeof(float)) == doctest::Approx(-0.25f));
+	CHECK(readAt<float>(bin, values + 10 * sizeof(float)) == doctest::Approx(0.5f));
+	CHECK(readAt<float>(bin, values + 14 * sizeof(float)) == doctest::Approx(-3.0f));
+	CHECK(readAt<float>(bin, values + 17 * sizeof(float)) == doctest::Approx(0.0f));
 	CHECK(readAt<uint32_t>(bin, 2 * stepRecordBytes(2) + contactBytes - sizeof(uint32_t)) == 0);
 	dispatcher.releaseManifold(manifold);
 }
@@ -339,7 +341,7 @@ TEST_CASE("meshes: a system's meshes are recorded with their vertices each step 
 	body.triangles = { 0, 1, 0 };
 	body.positions = &skirtVertices[0][0];
 	body.vertexCount = 2;
-	body.skinBones = { { "Skirt", 0.25f, false }, { "Pelvis", 0.0f, true } };
+	body.skinBones = { { { "Skirt" }, 0.25f, false }, { { "Pelvis" }, 0.0f, true } };
 	body.vertexBones = { 0, 1, 0, 0, 1, 0, 0, 0 };
 	body.vertexWeights = { 0.75f, 0.25f, 0, 0, 1, 0, 0, 0 };
 	body.vertexFlexible = { 0.75f, 0 };
@@ -382,12 +384,54 @@ TEST_CASE("meshes: a system's meshes are recorded with their vertices each step 
 	CHECK(mesh["vertexGroups"].Size() == 0);
 
 	const auto bin = readBin("t_meshes");
-	const uint64_t stepBytes = stepRecordBytes(1, 2);
+	const uint64_t stepBytes = stepRecordBytes(1, 1, 2);
 	REQUIRE(bin.size() == 2 * stepBytes);
 	const size_t vertices = stepBytes - 2 * 4 * sizeof(float);
 	CHECK(readAt<float>(bin, vertices + 3 * sizeof(float)) == doctest::Approx(2.0f));
 	CHECK(readAt<float>(bin, vertices + 6 * sizeof(float)) == doctest::Approx(6.0f));
 	CHECK(readAt<float>(bin, stepBytes + vertices + 6 * sizeof(float)) == doctest::Approx(10.0f));
+}
+
+TEST_CASE("meshes: bones are given by body index, and each step records whether the mesh was disabled")
+{
+	using namespace repro;
+	Scene scene;
+	scene.bones = { makeBone("Skirt", 1.0f), makeBone("Other", 1.0f), makeBone("Skirt", 1.0f) };
+	alignas(16) float vertices[1][4] = { { 1, 2, 3, 1 } };
+	int system = 0;
+	bool disabled = false;
+	hdt::TraceMesh mesh;
+	mesh.name = "Skirt";
+	mesh.system = &system;
+	mesh.systemBodies = { &scene.bones[2]->m_rig };
+	mesh.positions = &vertices[0][0];
+	mesh.vertexCount = 1;
+	mesh.disabled = &disabled;
+	mesh.skinBones = { { { "Skirt", &scene.bones[2]->m_rig }, 0.0f, false } };
+	mesh.canCollideWithBones = { { "Skirt", &scene.bones[0]->m_rig }, { "Other", &scene.bones[1]->m_rig } };
+	scene.meshes = { mesh };
+
+	hdt::TraceRecorder recorder;
+	REQUIRE(scene.begin(recorder, "t_meshbones", "Skirt", 2));
+	step(recorder);
+	disabled = true;
+	step(recorder);
+
+	const auto header = readHeader("t_meshbones");
+	REQUIRE(header.IsObject());
+	const auto& traced = header["meshes"][0];
+	CHECK(traced["skinBones"][0]["body"].GetInt() == 1);
+	REQUIRE(traced["canCollideWithBones"].Size() == 2);
+	CHECK(traced["canCollideWithBones"][0]["body"].GetInt() == 0);
+	CHECK(traced["canCollideWithBones"][1]["body"].GetInt() == -1);
+	CHECK(traced["noCollideWithBones"].Size() == 0);
+
+	const auto bin = readBin("t_meshbones");
+	const uint64_t stepBytes = stepRecordBytes(2, 1, 1);
+	REQUIRE(bin.size() == 2 * stepBytes);
+	const size_t flags = stepBytes - 4 * sizeof(float) - sizeof(uint32_t);
+	CHECK(readAt<uint32_t>(bin, flags) == 0);
+	CHECK(readAt<uint32_t>(bin, stepBytes + flags) == 1);
 }
 
 TEST_CASE("meshes: removing a system whose mesh is recorded ends the trace with a valid header")

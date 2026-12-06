@@ -38,18 +38,28 @@ namespace hdt
 		std::vector<uint32_t> vertices;    ///< Vertex index of each per-vertex collider.
 		const float* positions = nullptr;  ///< vertexCount x float[4]: posed position and margin multiplier.
 		uint32_t vertexCount = 0;
+		const bool* disabled = nullptr;  ///< Read each step: a disabled mesh is neither posed nor collided. Null when the mesh has no such flag.
 
-		/** @brief A bone the mesh is skinned to, as the collision merge credits contacts to it. */
-		struct SkinBone
+		/** @brief A bone the mesh names; begin() sets body to its index among the recorded bodies, or -1. */
+		struct BoneRef
 		{
 			std::string name;
+			const btRigidBody* rig = nullptr;
+			int32_t body = -1;
+		};
+
+		/** @brief A bone the mesh is skinned to, as the collision merge credits contacts to it. */
+		struct SkinBone : BoneRef
+		{
 			float weightThreshold = 0;
 			bool kinematic = false;
 		};
 		std::vector<SkinBone> skinBones;
-		std::vector<uint32_t> vertexBones;  ///< vertexCount x 4 indices into skinBones.
-		std::vector<float> vertexWeights;   ///< vertexCount x 4 skin weights, matching vertexBones.
-		std::vector<float> vertexFlexible;  ///< Per vertex: the skin weight its simulated bones hold.
+		std::vector<BoneRef> canCollideWithBones;  ///< When not empty, the only bones of another mesh this mesh collides with.
+		std::vector<BoneRef> noCollideWithBones;   ///< Bones of another mesh this mesh does not collide with.
+		std::vector<uint32_t> vertexBones;         ///< vertexCount x 4 indices into skinBones.
+		std::vector<float> vertexWeights;          ///< vertexCount x 4 skin weights, matching vertexBones.
+		std::vector<float> vertexFlexible;         ///< Per vertex: the skin weight its simulated bones hold.
 		/**
 		 * @brief The collision tree's nodes that hold colliders, three values each: first collider, collider count, and 1 when
 		 *        the node's whole subtree is kinematic. A collision pass keeps one result, the deepest, per pair of such nodes.

@@ -36,12 +36,11 @@ namespace hdt
 			return strings;
 		}
 
-		const char* traceSharedScope(const SkinnedMeshBody& a_body)
+		const char* traceSharedScope(const SkyrimBody* a_body)
 		{
-			const auto* body = dynamic_cast<const SkyrimBody*>(&a_body);
-			if (!body)
+			if (!a_body)
 				return "public";
-			switch (body->m_shared) {
+			switch (a_body->m_shared) {
 			case SkyrimBody::SharedType::SHARED_INTERNAL:
 				return "internal";
 			case SkyrimBody::SharedType::SHARED_EXTERNAL:
@@ -51,6 +50,22 @@ namespace hdt
 			default:
 				return "public";
 			}
+		}
+
+		TraceMesh::BoneRef traceBone(const SkinnedMeshBone* a_bone)
+		{
+			if (!a_bone)
+				return {};
+			return { a_bone->m_name.c_str(), &a_bone->m_rig };
+		}
+
+		std::vector<TraceMesh::BoneRef> traceBones(const std::unordered_set<SkinnedMeshBone*>& a_bones)
+		{
+			std::vector<TraceMesh::BoneRef> bones;
+			for (const SkinnedMeshBone* bone : a_bones)
+				bones.push_back(traceBone(bone));
+			std::sort(bones.begin(), bones.end(), [](const TraceMesh::BoneRef& a_left, const TraceMesh::BoneRef& a_right) { return a_left.name < a_right.name; });
+			return bones;
 		}
 
 		void traceColliderGroups(const ColliderTree& a_node, const Collider* a_first, std::vector<uint32_t>& a_groups)
@@ -67,16 +82,20 @@ namespace hdt
 			mesh.name = a_body.m_name.c_str();
 			mesh.system = a_system;
 			mesh.systemIndex = a_systemIndex;
-			mesh.shared = traceSharedScope(a_body);
+			const auto* skyrimBody = dynamic_cast<const SkyrimBody*>(&a_body);
+			mesh.shared = traceSharedScope(skyrimBody);
+			mesh.disabled = skyrimBody ? &skyrimBody->m_disabled : nullptr;
 			for (const auto& bone : a_systemBones)
 				mesh.systemBodies.push_back(&bone->m_rig);
 			mesh.tags = traceStrings(a_body.m_tags);
 			mesh.canCollideWithTags = traceStrings(a_body.m_canCollideWithTags);
 			mesh.noCollideWithTags = traceStrings(a_body.m_noCollideWithTags);
+			mesh.canCollideWithBones = traceBones(a_body.m_canCollideWithBones);
+			mesh.noCollideWithBones = traceBones(a_body.m_noCollideWithBones);
 			mesh.positions = reinterpret_cast<const float*>(a_body.m_vpos.data());
 			mesh.vertexCount = static_cast<uint32_t>(a_body.m_vpos.size());
 			for (const SkinnedMeshBody::SkinnedBone& bone : a_body.m_skinnedBones)
-				mesh.skinBones.push_back({ bone.ptr ? bone.ptr->m_name.c_str() : "", bone.weightThreshold, bone.isKinematic });
+				mesh.skinBones.push_back({ traceBone(bone.ptr), bone.weightThreshold, bone.isKinematic });
 			for (Vertex& vertex : a_body.m_vertices) {
 				for (int influence = 0; influence < static_cast<int>(std::size(vertex.m_weight)); ++influence) {
 					mesh.vertexBones.push_back(vertex.getBoneIdx(influence));

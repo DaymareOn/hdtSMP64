@@ -27,8 +27,9 @@ namespace hdt
 		constexpr uint32_t kPostFloatsPerBody = 13;
 		constexpr uint32_t kStepHeaderBytes = 4 + 4 + 12 + 4;
 		constexpr uint32_t kStepFlagWind = 1;
-		constexpr uint32_t kContactFloats = 15;
+		constexpr uint32_t kContactFloats = 18;
 		constexpr uint32_t kMeshVertexFloats = 4;
+		constexpr uint32_t kMeshFlagDisabled = 1;
 
 		using Writer = rapidjson::PrettyWriter<rapidjson::StringBuffer>;
 
@@ -265,10 +266,10 @@ namespace hdt
 			a_out.write(reinterpret_cast<const char*>(a_values), static_cast<std::streamsize>(a_count * sizeof(float)));
 		}
 
-		uint64_t stepRecordBytes(size_t a_bodyCount, uint64_t a_meshVertexCount)
+		uint64_t stepRecordBytes(size_t a_bodyCount, size_t a_meshCount, uint64_t a_meshVertexCount)
 		{
 			return kStepHeaderBytes + a_bodyCount * (kPreFloatsPerBody + kPostFloatsPerBody) * sizeof(float) + sizeof(uint32_t) +
-			       a_meshVertexCount * kMeshVertexFloats * sizeof(float);
+			       a_meshCount * sizeof(uint32_t) + a_meshVertexCount * kMeshVertexFloats * sizeof(float);
 		}
 
 		void writeStrings(Writer& a_writer, const std::vector<std::string>& a_values)
@@ -292,6 +293,25 @@ namespace hdt
 			a_writer.StartArray();
 			for (float value : a_values)
 				a_writer.Double(value);
+			a_writer.EndArray();
+		}
+
+		void writeBoneRef(Writer& a_writer, const TraceMesh::BoneRef& a_bone)
+		{
+			a_writer.Key("name");
+			a_writer.String(a_bone.name.c_str());
+			a_writer.Key("body");
+			a_writer.Int(a_bone.body);
+		}
+
+		void writeBoneRefs(Writer& a_writer, const std::vector<TraceMesh::BoneRef>& a_bones)
+		{
+			a_writer.StartArray();
+			for (const TraceMesh::BoneRef& bone : a_bones) {
+				a_writer.StartObject();
+				writeBoneRef(a_writer, bone);
+				a_writer.EndObject();
+			}
 			a_writer.EndArray();
 		}
 
@@ -320,6 +340,10 @@ namespace hdt
 			writeStrings(a_writer, a_mesh.canCollideWithTags);
 			a_writer.Key("noCollideWithTags");
 			writeStrings(a_writer, a_mesh.noCollideWithTags);
+			a_writer.Key("canCollideWithBones");
+			writeBoneRefs(a_writer, a_mesh.canCollideWithBones);
+			a_writer.Key("noCollideWithBones");
+			writeBoneRefs(a_writer, a_mesh.noCollideWithBones);
 			a_writer.Key("vertexCount");
 			a_writer.Uint(a_mesh.vertexCount);
 			a_writer.Key("triangles");
@@ -330,8 +354,7 @@ namespace hdt
 			a_writer.StartArray();
 			for (const TraceMesh::SkinBone& bone : a_mesh.skinBones) {
 				a_writer.StartObject();
-				a_writer.Key("name");
-				a_writer.String(bone.name.c_str());
+				writeBoneRef(a_writer, bone);
 				a_writer.Key("weightThreshold");
 				a_writer.Double(bone.weightThreshold);
 				a_writer.Key("kinematic");
@@ -475,8 +498,17 @@ namespace hdt
 				m_meshes.push_back(std::move(mesh));
 			}
 		}
+		auto resolve = [this](TraceMesh::BoneRef& a_bone) {
+			const auto it = m_bodyIndex.find(a_bone.rig);
+			a_bone.body = it == m_bodyIndex.end() ? -1 : it->second;
+		};
+		for (TraceMesh& mesh : m_meshes) {
+			std::for_each(mesh.skinBones.begin(), mesh.skinBones.end(), resolve);
+			std::for_each(mesh.canCollideWithBones.begin(), mesh.canCollideWithBones.end(), resolve);
+			std::for_each(mesh.noCollideWithBones.begin(), mesh.noCollideWithBones.end(), resolve);
+		}
 
-		const uint64_t projectedBytes = stepRecordBytes(m_bones.size(), meshVertices) * m_request.steps;
+		const uint64_t projectedBytes = stepRecordBytes(m_bones.size(), m_meshes.size(), meshVertices) * m_request.steps;
 		if (projectedBytes > kMaxTraceBytes) {
 			logger::warn("[Trace] Refusing '{}': {} steps of {} bodies would take {} MiB, over the {} MiB limit", m_request.name, m_request.steps, m_bones.size(), projectedBytes >> 20, kMaxTraceBytes >> 20);
 			reset();
@@ -620,6 +652,7 @@ namespace hdt
 				const btVector3 velocityA = velocityAt(manifold->getBody0(), point.m_positionWorldOnA);
 				const btVector3 velocityB = velocityAt(manifold->getBody1(), point.m_positionWorldOnB);
 				const float values[kContactFloats] = {
+					point.m_positionWorldOnA.x(), point.m_positionWorldOnA.y(), point.m_positionWorldOnA.z(),
 					point.m_positionWorldOnB.x(), point.m_positionWorldOnB.y(), point.m_positionWorldOnB.z(),
 					point.m_normalWorldOnB.x(), point.m_normalWorldOnB.y(), point.m_normalWorldOnB.z(),
 					point.getDistance(), point.m_appliedImpulse, point.m_combinedFriction,
@@ -663,8 +696,11 @@ namespace hdt
 			m_contactBlock.clear();
 		}
 
-		for (const TraceMesh& mesh : m_meshes)
+		for (const TraceMesh& mesh : m_meshes) {
+			const uint32_t flags = (mesh.disabled && *mesh.disabled) ? kMeshFlagDisabled : 0;
+			m_bin.write(reinterpret_cast<const char*>(&flags), sizeof(flags));
 			writeFloats(m_bin, mesh.positions, static_cast<size_t>(mesh.vertexCount) * kMeshVertexFloats);
+		}
 
 		// Flushed so stepsRecorded never counts a step whose bytes are still buffered.
 		m_bin.flush();
@@ -757,13 +793,15 @@ namespace hdt
 		writer.Key("stepOrder");
 		writer.String("stepHeader, pre for every body, post for every body, contacts, vertices of every mesh; repeated per step. The file may end inside a record: trust stepsRecorded, not the file size");
 		writer.Key("contacts");
-		writer.String("uint32 count, then per contact: int32 bodyA, int32 bodyB (-1 when not recorded), float32[15]: pointOnB(3) normalOnB(3) distance appliedImpulse (0 unless solverMode warm-starts) combinedFriction velocityOfBodyAAtPoint(3) velocityOfBodyBAtPoint(3)");
+		writer.String("uint32 count, then per contact: int32 bodyA, int32 bodyB (-1 when not recorded), float32[18]: pointOnA(3) pointOnB(3) normalOnB(3) distance appliedImpulse (0 unless solverMode warm-starts) combinedFriction velocityOfBodyAAtPoint(3) velocityOfBodyBAtPoint(3)");
 		writer.Key("meshVertices");
-		writer.String("per mesh, vertexCount x float32[4]: position(3) marginMultiplier(1), as the step's collision detection posed them");
+		writer.String("per mesh: uint32 flags (bit 0: disabled, so collision skipped the mesh and its vertices kept their last pose), then vertexCount x float32[4]: position(3) marginMultiplier(1), as the step's collision detection posed them");
 		writer.Key("forces");
 		writer.String("totalForce and totalTorque are read before the step and already include gravity and wind, so a replay that applies them must not also apply the body's gravity");
 		writer.Key("boundary");
 		writer.String("a body marked boundary is outside the filter and is recorded only because a selected body's constraint joins it; replay it from its recorded pose");
+		writer.Key("meshBones");
+		writer.String("a mesh's skinBones, canCollideWithBones and noCollideWithBones give each bone's index in bodies, or -1 when the bone is not recorded; names can repeat across systems, indices do not");
 		writer.EndObject();
 
 		writer.Key("bodies");

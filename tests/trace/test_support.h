@@ -65,7 +65,7 @@ namespace repro
 		}
 	};
 
-	inline uint64_t stepRecordBytes(size_t a_bodies, size_t a_meshVertices = 0) { return 24 + a_bodies * (26 + 13) * sizeof(float) + sizeof(uint32_t) + a_meshVertices * 4 * sizeof(float); }
+	inline uint64_t stepRecordBytes(size_t a_bodies, size_t a_meshes = 0, size_t a_meshVertices = 0) { return 24 + a_bodies * (26 + 13) * sizeof(float) + sizeof(uint32_t) + a_meshes * sizeof(uint32_t) + a_meshVertices * 4 * sizeof(float); }
 
 	inline void step(hdt::TraceRecorder& a_recorder)
 	{
