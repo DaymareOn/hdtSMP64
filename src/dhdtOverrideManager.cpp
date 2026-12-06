@@ -121,6 +121,6 @@ void hdt::Override::OverrideManager::Deserialize(std::stringstream& data_stream)
 		}
 	} catch (std::exception& e) {
 		RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] ERROR! -- Failed parsing override data.");
-		RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] Error(): {}\nWhat():\n\t{}", typeid(e).name(), e.what());
+		RE::ConsoleLog::GetSingleton()->Print("[DynamicHDT] Error(): %s\nWhat():\n\t%s", typeid(e).name(), e.what());
 	}
 }
