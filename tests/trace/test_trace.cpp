@@ -122,7 +122,7 @@ TEST_CASE("record: each counted step is on disk while the trace still runs")
 	recorder.stop();
 }
 
-TEST_CASE("record size: a step is the header plus 26 pre and 13 post floats per body")
+TEST_CASE("record size: a step is the header, 26 pre and 13 post floats per body, and a contact count")
 {
 	using namespace repro;
 	Scene scene;
@@ -151,15 +151,13 @@ TEST_CASE("header: written when the trace starts, so an interrupted trace can be
 	CHECK(header["steps"].GetUint() == 5);
 	CHECK(std::string(header["ended"].GetString()) == "running");
 
-	// A reader recovers the whole records of a cut-off trace and ignores a partial one at the end.
+	// A reader walks the records of a cut-off trace and drops the partial one at the end.
 	{
 		std::ofstream(binPath("t_interrupted"), std::ios::binary | std::ios::app) << "partial";
 	}
-	const uint64_t stepBytes = header["layout"]["stepBytes"].GetUint64();
-	CHECK(stepBytes == stepRecordBytes(1));
 	CHECK(wholeRecords(readBin("t_interrupted"), 1) == 2);
 
-	// A record carrying a state block is longer than stepBytes; the reader follows its byte count.
+	// A record carrying a state block is longer; the reader follows its byte count.
 	{
 		Scene scene;
 		scene.bones = { makeBone("A", 1.0f) };
@@ -472,4 +470,192 @@ TEST_CASE("step record: forces, the kinematic flag and the wind flag are recorde
 	CHECK(header["wind"]["enabled"].GetBool());
 	CHECK(header["wind"]["speed"][1].GetDouble() == doctest::Approx(100.0));
 	CHECK(header["wind"]["time"].GetDouble() == doctest::Approx(1.5));
+}
+
+TEST_CASE("contacts: each contact point is recorded with its bodies and their velocities at the point")
+{
+	using namespace repro;
+	Scene scene;
+	scene.bones = { makeBone("Cloth", 1.0f), makeBone("Body", 0.0f) };
+	scene.bones[0]->m_rig.setLinearVelocity(btVector3(0, 0, -3));
+	btDefaultCollisionConfiguration configuration;
+	btCollisionDispatcher dispatcher(&configuration);
+	btPersistentManifold* manifold = dispatcher.getNewManifold(&scene.bones[0]->m_rig, &scene.bones[1]->m_rig);
+	btManifoldPoint point(btVector3(0, 0, 0), btVector3(0, 0, 0), btVector3(0, 0, 1), -0.25f);
+	point.m_positionWorldOnA = btVector3(1, 0, 0);
+	point.m_positionWorldOnB = btVector3(1, 0, 0.25f);
+	point.m_appliedImpulse = 0.5f;
+	manifold->addManifoldPoint(point);
+
+	hdt::TraceRecorder recorder;
+	REQUIRE(scene.begin(recorder, "t_contacts", "", 2));
+	recorder.beginFrame(btVector3(0, 0, 0), scene.solverInfo);
+	recorder.recordPre(kStep);
+	recorder.recordContacts(&dispatcher);
+	recorder.recordPost();
+	step(recorder);
+
+	const auto bin = readBin("t_contacts");
+	const size_t contactBytes = 2 * sizeof(int32_t) + 18 * sizeof(float);
+	REQUIRE(bin.size() == stepRecordBytes(2) + contactBytes + stepRecordBytes(2));
+	const size_t count = stepRecordBytes(2) - sizeof(uint32_t);
+	CHECK(readAt<uint32_t>(bin, count) == 1);
+	const size_t contact = count + sizeof(uint32_t);
+	CHECK(readAt<int32_t>(bin, contact) == 0);
+	CHECK(readAt<int32_t>(bin, contact + 4) == 1);
+	const size_t values = contact + 8;
+	CHECK(readAt<float>(bin, values) == doctest::Approx(1.0f));
+	CHECK(readAt<float>(bin, values + 2 * sizeof(float)) == doctest::Approx(0.0f));
+	CHECK(readAt<float>(bin, values + 5 * sizeof(float)) == doctest::Approx(0.25f));
+	CHECK(readAt<float>(bin, values + 8 * sizeof(float)) == doctest::Approx(1.0f));
+	CHECK(readAt<float>(bin, values + 9 * sizeof(float)) == doctest::Approx(-0.25f));
+	CHECK(readAt<float>(bin, values + 10 * sizeof(float)) == doctest::Approx(0.5f));
+	CHECK(readAt<float>(bin, values + 14 * sizeof(float)) == doctest::Approx(-3.0f));
+	CHECK(readAt<float>(bin, values + 17 * sizeof(float)) == doctest::Approx(0.0f));
+	CHECK(readAt<uint32_t>(bin, 2 * stepRecordBytes(2) + contactBytes - sizeof(uint32_t)) == 0);
+	dispatcher.releaseManifold(manifold);
+}
+
+TEST_CASE("meshes: a system's meshes are recorded with their vertices each step when one of its bodies is")
+{
+	using namespace repro;
+	Scene scene;
+	scene.bones = { makeBone("Skirt", 1.0f), makeBone("Other", 1.0f) };
+	alignas(16) float skirtVertices[2][4] = { { 1, 2, 3, 2 }, { 4, 5, 6, 2 } };
+	alignas(16) float otherVertices[1][4] = { { 7, 8, 9, 1 } };
+	int skirtSystem = 0;
+	int otherSystem = 0;
+	hdt::TraceMesh body;
+	body.name = "Body Col";
+	body.system = &skirtSystem;
+	body.shared = "private";
+	body.systemBodies = { &scene.bones[0]->m_rig };
+	body.perTriangle = true;
+	body.margin = 0.15f;
+	body.penetration = 0.1f;
+	body.tags = { "bodyC" };
+	body.noCollideWithTags = { "skC2" };
+	body.triangles = { 0, 1, 0 };
+	body.positions = &skirtVertices[0][0];
+	body.vertexCount = 2;
+	body.skinBones = { { { "Skirt" }, 0.25f, false }, { { "Pelvis" }, 0.0f, true } };
+	body.vertexBones = { 0, 1, 0, 0, 1, 0, 0, 0 };
+	body.vertexWeights = { 0.75f, 0.25f, 0, 0, 1, 0, 0, 0 };
+	body.vertexFlexible = { 0.75f, 0 };
+	body.triangleGroups = { 0, 1, 0 };
+	hdt::TraceMesh other;
+	other.name = "Elsewhere";
+	other.system = &otherSystem;
+	other.systemBodies = { &scene.bones[1]->m_rig };
+	other.positions = &otherVertices[0][0];
+	other.vertexCount = 1;
+	scene.meshes = { body, other };
+
+	hdt::TraceRecorder recorder;
+	REQUIRE(scene.begin(recorder, "t_meshes", "Skirt", 2));
+	step(recorder);
+	skirtVertices[1][2] = 10;
+	step(recorder);
+
+	const auto header = readHeader("t_meshes");
+	REQUIRE(header.IsObject());
+	REQUIRE(header["meshes"].Size() == 1);
+	const auto& mesh = header["meshes"][0];
+	CHECK(std::string(mesh["name"].GetString()) == "Body Col");
+	CHECK(std::string(mesh["shared"].GetString()) == "private");
+	CHECK(std::string(mesh["shape"].GetString()) == "per-triangle");
+	CHECK(mesh["penetration"].GetDouble() == doctest::Approx(0.1));
+	CHECK(std::string(mesh["noCollideWithTags"][0].GetString()) == "skC2");
+	CHECK(mesh["triangles"].Size() == 3);
+	CHECK(mesh["vertexCount"].GetUint() == 2);
+	REQUIRE(mesh["skinBones"].Size() == 2);
+	CHECK(std::string(mesh["skinBones"][0]["name"].GetString()) == "Skirt");
+	CHECK(mesh["skinBones"][0]["weightThreshold"].GetDouble() == doctest::Approx(0.25));
+	CHECK(mesh["skinBones"][1]["kinematic"].GetBool());
+	REQUIRE(mesh["vertexBones"].Size() == 8);
+	CHECK(mesh["vertexBones"][4].GetUint() == 1);
+	CHECK(mesh["vertexWeights"][1].GetDouble() == doctest::Approx(0.25));
+	CHECK(mesh["vertexFlexible"][0].GetDouble() == doctest::Approx(0.75));
+	REQUIRE(mesh["triangleGroups"].Size() == 3);
+	CHECK(mesh["triangleGroups"][1].GetUint() == 1);
+	CHECK(mesh["vertexGroups"].Size() == 0);
+
+	const auto bin = readBin("t_meshes");
+	const uint64_t stepBytes = stepRecordBytes(1, 1, 2);
+	REQUIRE(bin.size() == 2 * stepBytes);
+	const size_t vertices = stepBytes - 2 * 4 * sizeof(float);
+	CHECK(readAt<float>(bin, vertices + 3 * sizeof(float)) == doctest::Approx(2.0f));
+	CHECK(readAt<float>(bin, vertices + 6 * sizeof(float)) == doctest::Approx(6.0f));
+	CHECK(readAt<float>(bin, stepBytes + vertices + 6 * sizeof(float)) == doctest::Approx(10.0f));
+}
+
+TEST_CASE("meshes: bones are given by body index, and each step records whether the mesh was disabled")
+{
+	using namespace repro;
+	Scene scene;
+	scene.bones = { makeBone("Skirt", 1.0f), makeBone("Other", 1.0f), makeBone("Skirt", 1.0f) };
+	alignas(16) float vertices[1][4] = { { 1, 2, 3, 1 } };
+	int system = 0;
+	bool disabled = false;
+	hdt::TraceMesh mesh;
+	mesh.name = "Skirt";
+	mesh.system = &system;
+	mesh.systemBodies = { &scene.bones[2]->m_rig };
+	mesh.positions = &vertices[0][0];
+	mesh.vertexCount = 1;
+	mesh.disabled = &disabled;
+	mesh.skinBones = { { { "Skirt", &scene.bones[2]->m_rig }, 0.0f, false } };
+	mesh.canCollideWithBones = { { "Skirt", &scene.bones[0]->m_rig }, { "Other", &scene.bones[1]->m_rig } };
+	scene.meshes = { mesh };
+
+	hdt::TraceRecorder recorder;
+	REQUIRE(scene.begin(recorder, "t_meshbones", "Skirt", 2));
+	step(recorder);
+	disabled = true;
+	step(recorder);
+
+	const auto header = readHeader("t_meshbones");
+	REQUIRE(header.IsObject());
+	const auto& traced = header["meshes"][0];
+	CHECK(traced["skinBones"][0]["body"].GetInt() == 1);
+	REQUIRE(traced["canCollideWithBones"].Size() == 2);
+	CHECK(traced["canCollideWithBones"][0]["body"].GetInt() == 0);
+	CHECK(traced["canCollideWithBones"][1]["body"].GetInt() == -1);
+	CHECK(traced["noCollideWithBones"].Size() == 0);
+
+	const auto bin = readBin("t_meshbones");
+	const uint64_t stepBytes = stepRecordBytes(2, 1, 1);
+	REQUIRE(bin.size() == 2 * stepBytes);
+	const size_t flags = stepBytes - 4 * sizeof(float) - sizeof(uint32_t);
+	CHECK(readAt<uint32_t>(bin, flags) == 0);
+	CHECK(readAt<uint32_t>(bin, stepBytes + flags) == 1);
+}
+
+TEST_CASE("meshes: removing a system whose mesh is recorded ends the trace with a valid header")
+{
+	using namespace repro;
+	Scene scene;
+	scene.bones = { makeBone("Skirt", 1.0f) };
+	alignas(16) float vertices[1][4] = { { 1, 2, 3, 1 } };
+	int system = 0;
+	int unrelated = 0;
+	hdt::TraceMesh mesh;
+	mesh.name = "Skirt";
+	mesh.system = &system;
+	mesh.systemBodies = { &scene.bones[0]->m_rig };
+	mesh.positions = &vertices[0][0];
+	mesh.vertexCount = 1;
+	scene.meshes = { mesh };
+
+	hdt::TraceRecorder recorder;
+	REQUIRE(scene.begin(recorder, "t_removed", "", 5));
+	step(recorder);
+	recorder.removeSystem(&unrelated);
+	CHECK(recorder.active());
+	recorder.removeSystem(&system);
+	CHECK_FALSE(recorder.active());
+	const auto header = readHeader("t_removed");
+	REQUIRE(header.IsObject());
+	CHECK(std::string(header["ended"].GetString()) == "mesh removed");
+	CHECK(header["stepsRecorded"].GetUint() == 1);
 }

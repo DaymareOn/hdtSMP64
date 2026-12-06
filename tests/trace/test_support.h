@@ -53,6 +53,7 @@ namespace repro
 		btAlignedObjectArray<btTypedConstraint*> constraints;
 		btContactSolverInfo solverInfo;
 		btVector3 gravity{ 0, 0, -9.8f };
+		std::vector<hdt::TraceMesh> meshes;
 
 		bool begin(hdt::TraceRecorder& a_recorder, const char* a_name, const char* a_filter, uint32_t a_steps)
 		{
@@ -60,11 +61,11 @@ namespace repro
 			request.name = a_name;
 			request.filter = a_filter;
 			request.steps = a_steps;
-			return a_recorder.begin(request, bones, constraints, solverInfo, gravity);
+			return a_recorder.begin(request, bones, constraints, solverInfo, gravity, meshes);
 		}
 	};
 
-	inline uint64_t stepRecordBytes(size_t a_bodies) { return 24 + a_bodies * (26 + 13) * sizeof(float); }
+	inline uint64_t stepRecordBytes(size_t a_bodies, size_t a_meshes = 0, size_t a_meshVertices = 0) { return 24 + a_bodies * (26 + 13) * sizeof(float) + sizeof(uint32_t) + a_meshes * sizeof(uint32_t) + a_meshVertices * 4 * sizeof(float); }
 
 	inline void step(hdt::TraceRecorder& a_recorder, const btContactSolverInfo& a_solverInfo = btContactSolverInfo())
 	{
@@ -104,19 +105,25 @@ namespace repro
 	}
 
 	/// Counts the whole records of a .bin as a reader recovers them: each step header's state flag says whether a
-	/// byte count and state block follow, and a record that ends early is dropped.
-	inline size_t wholeRecords(const std::vector<char>& a_bin, size_t a_bodies)
+	/// byte count and state block follow, the contact count sizes the contact block, and a record that ends early is dropped.
+	inline size_t wholeRecords(const std::vector<char>& a_bin, size_t a_bodies, size_t a_meshes = 0, size_t a_meshVertices = 0)
 	{
 		const size_t bodyBytes = a_bodies * (26 + 13) * sizeof(float);
+		const size_t contactBytes = 2 * sizeof(int32_t) + 18 * sizeof(float);
+		const size_t meshBytes = a_meshes * sizeof(uint32_t) + a_meshVertices * 4 * sizeof(float);
 		size_t offset = 0;
 		size_t records = 0;
 		while (offset + 24 <= a_bin.size()) {
-			size_t size = 24 + bodyBytes;
+			size_t size = 24;
 			if (readAt<uint32_t>(a_bin, offset + 20) & 2) {
 				if (offset + 28 > a_bin.size())
 					break;
 				size += sizeof(uint32_t) + readAt<uint32_t>(a_bin, offset + 24);
 			}
+			size += bodyBytes;
+			if (offset + size + sizeof(uint32_t) > a_bin.size())
+				break;
+			size += sizeof(uint32_t) + readAt<uint32_t>(a_bin, offset + size) * contactBytes + meshBytes;
 			if (offset + size > a_bin.size())
 				break;
 			offset += size;
