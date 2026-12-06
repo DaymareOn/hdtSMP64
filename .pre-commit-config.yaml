@@ -13,7 +13,6 @@ repos:
       - id: pretty-format-json
         args: [--autofix, --no-sort-keys, --indent, "2"]
       - id: check-xml
-        exclude: ^fomod/
 
   - repo: https://github.com/pre-commit/mirrors-clang-format
     rev: v20.1.7
@@ -26,11 +25,9 @@ repos:
     rev: v3.1.0
     hooks:
       - id: prettier
-        types_or: [xml, markdown]
-        exclude: ^fomod/
+        types_or: [markdown]
         additional_dependencies:
           - "prettier@3.1.0"
-          - "@prettier/plugin-xml@3.4.1"
 
   - repo: https://github.com/cheshirekow/cmake-format-precommit
     rev: v0.6.13
