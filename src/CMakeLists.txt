@@ -152,6 +152,13 @@ configure_file("${ROOT_DIR}/cmake/Plugin.h.in" "${VERSION_HEADER}" @ONLY)
 
 source_group("src" FILES "${VERSION_HEADER}")
 
+# ProductVersion text: a beta or dev build names itself ("4.3.0-beta.2"), a release keeps "4.3.0.0".
+if(PROJECT_BUILD_INFO)
+	set(PRODUCT_VERSION_TEXT "${PROJECT_VERSION}-${PROJECT_BUILD_INFO}")
+else()
+	set(PRODUCT_VERSION_TEXT "${PROJECT_VERSION}.0")
+endif()
+
 configure_file("${ROOT_DIR}/cmake/version.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/version.rc" @ONLY)
 
 find_path(DETOURS_INCLUDE_DIRS "detours/detours.h")
