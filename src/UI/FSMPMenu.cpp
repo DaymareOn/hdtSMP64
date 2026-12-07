@@ -1611,7 +1611,7 @@ namespace hdt::FSMPMenu
 		// The header caches this handle when our DLL loads, which is null if SKSEMenuFramework.dll loads after us.
 		menuFramework = GetModuleHandleW(L"SKSEMenuFramework");
 		if (!menuFramework) {
-			logger::info("FSMP menu: SKSE Menu Framework is not loaded; the in-game menu is disabled");
+			logger::critical("FSMP menu: SKSE Menu Framework is not loaded; the in-game menu is disabled");
 			return;
 		}
 
