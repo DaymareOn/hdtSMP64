@@ -62,34 +62,13 @@ jobs:
             echo "CHANGELOG_EOF"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Find this version on Nexus
-        id: nexus
-        shell: bash
-        env:
-          NEXUSMODS_API_KEY: ${{ secrets.NEXUSMODS_API_KEY }}
-          VERSION: ${{ steps.notes.outputs.version }}
-        run: |
-          FILES=$(curl -fsS -H "apikey: $NEXUSMODS_API_KEY" "https://api.nexusmods.com/v1/games/$NEXUS_GAME/mods/$NEXUS_MOD_ID/files.json")
-          if ! jq -e --arg v "$VERSION" '[.files[] | select(.version == $v)] | length > 0' <<< "$FILES" > /dev/null; then
-            echo "::notice::Nexus has no file of version ${VERSION}, so there is nothing to attach a changelog to."
-            echo "post=false" >> "$GITHUB_OUTPUT"
-          # Nexus adds a posted changelog to the version's entry, so a second post would repeat it.
-          elif jq -e --arg v "$VERSION" '[.files[] | select(.version == $v and (.changelog_html // "") != "")] | length > 0' <<< "$FILES" > /dev/null; then
-            echo "::notice::Nexus already has a changelog for ${VERSION}."
-            echo "post=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "post=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Convert the notes to plain text
         id: text
-        if: steps.nexus.outputs.post == 'true'
         uses: alandtse/nexus-workflows/.github/actions/changelog-text@e2231c45886627ce61d2b3ec415da587e1b715e4
         with:
           changelog: ${{ steps.notes.outputs.notes }}
 
       - name: Post the changelog to Nexus
-        if: steps.nexus.outputs.post == 'true'
         shell: bash
         env:
           UNEX_APIKEY: ${{ secrets.NEXUSMODS_API_KEY }}
@@ -98,10 +77,37 @@ jobs:
           UNEX_CHANGELOG: ${{ steps.text.outputs.text }}
           VERSION: ${{ steps.notes.outputs.version }}
         run: |
+          # Whether Nexus has a file of this version ("missing"), and whether it has its changelog yet ("posted" or
+          # "pending"). Fails when Nexus cannot be asked.
+          nexus_state() {
+            local files
+            files=$(curl -fsS -H "apikey: $UNEX_APIKEY" "https://api.nexusmods.com/v1/games/$UNEX_GAME/mods/$UNEX_MODID/files.json") || return 1
+            jq -r --arg v "$VERSION" '[.files[] | select(.version == $v)] | if length == 0 then "missing" elif any(.[]; (.changelog_html // "") != "") then "posted" else "pending" end' <<< "$files"
+          }
+          lookup_failed() {
+            echo "::error::Nexus could not be asked about ${VERSION}, so no changelog was posted. Nexus adds a posted changelog instead of replacing it, so a post that may repeat one is not tried. Run this workflow again."
+            exit 1
+          }
+
+          current=$(nexus_state) || lookup_failed
+          if [ "$current" = "missing" ]; then
+            echo "::notice::Nexus has no file of version ${VERSION}, so there is nothing to attach a changelog to."
+            exit 0
+          elif [ "$current" = "posted" ]; then
+            echo "::notice::Nexus already has a changelog for ${VERSION}."
+            exit 0
+          fi
+
           dotnet tool update --global BUTR.NexusUploader --version 4.0.0
           for attempt in 1 2 3; do
             "$HOME/.dotnet/tools/unex" changelog "$VERSION" && exit 0
             sleep $((attempt * 10))
+            # The post may have gone through with its reply lost: look before adding the same text again.
+            current=$(nexus_state) || lookup_failed
+            if [ "$current" = "posted" ]; then
+              echo "::notice::The changelog for ${VERSION} reached Nexus."
+              exit 0
+            fi
           done
           echo "::error::The changelog for ${VERSION} was not posted to Nexus. Run this workflow again to retry."
           exit 1
