@@ -738,47 +738,13 @@ jobs:
           "$HOME/.dotnet/tools/unex" upload "$NEXUS_MOD_ID" "$ARCHIVE" --game "$NEXUS_GAME" --file-name "$FILE_NAME" --version "$VERSION" \
             --category "$CATEGORY" --no-version-update "$SKIP_MOD_VERSION" --set-main-vortex "$PRIMARY_DOWNLOAD"
 
-      # Nexus's changelog tab takes plain text and is a separate call from the file upload. On a stable release the
-      # main file posts it and the FSMP Beta file does not, since both carry the same version.
-      - name: Reduce the release notes to plain text
-        id: changelog
-        if: steps.target.outputs.ready == 'true' && (matrix.file == 'main' || needs.prepare.outputs.is_beta == 'true')
-        shell: bash
-        env:
-          RELEASE_NOTES: ${{ needs.prepare.outputs.release_notes }}
-        run: |
-          {
-            echo "notes<<CHANGELOG_EOF"
-            printf '%s\n' "$RELEASE_NOTES" | sed '1,/^$/d'
-            echo "CHANGELOG_EOF"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Convert the notes to plain text
-        id: changelog_text
-        if: steps.changelog.outcome == 'success'
-        uses: alandtse/nexus-workflows/.github/actions/changelog-text@e2231c45886627ce61d2b3ec415da587e1b715e4
-        with:
-          changelog: ${{ steps.changelog.outputs.notes }}
-
-      - name: Post the changelog to Nexus
-        if: steps.changelog.outcome == 'success'
-        shell: bash
-        env:
-          UNEX_APIKEY: ${{ secrets.NEXUSMODS_API_KEY }}
-          UNEX_GAME: ${{ env.NEXUS_GAME }}
-          UNEX_MODID: ${{ env.NEXUS_MOD_ID }}
-          UNEX_CHANGELOG: ${{ steps.changelog_text.outputs.text }}
-          VERSION: ${{ needs.prepare.outputs.display_version }}
-        run: |
-          # Nexus adds a posted changelog to the version's entry, so a re-run must not post it a second time.
-          if curl -fsS -H "apikey: $UNEX_APIKEY" "https://api.nexusmods.com/v1/games/$UNEX_GAME/mods/$UNEX_MODID/files.json" |
-            jq -e --arg v "$VERSION" '[.files[] | select(.version == $v and (.changelog_html // "") != "")] | length > 0' > /dev/null; then
-            echo "::notice::Nexus already has a changelog for ${VERSION}."
-            exit 0
-          fi
-          dotnet tool update --global BUTR.NexusUploader --version 4.0.0
-          for attempt in 1 2 3; do
-            "$HOME/.dotnet/tools/unex" changelog "$VERSION" && exit 0
-            sleep $((attempt * 10))
-          done
-          echo "::warning::The changelog for ${VERSION} was not posted to Nexus. The file uploaded fine: re-run this job to retry."
+  # Posts the release's notes to Nexus's changelog tab once the files are uploaded. A stable release put the same
+  # version on two files, so this runs once rather than once per file.
+  nexus_changelog:
+    name: nexus changelog
+    needs: [prepare, nexus]
+    if: needs.nexus.result == 'success'
+    uses: ./.github/workflows/nexus-changelog.yml
+    with:
+      tag: v${{ needs.prepare.outputs.tag_version }}
+    secrets: inherit
