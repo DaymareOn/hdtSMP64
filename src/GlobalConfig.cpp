@@ -121,12 +121,14 @@ namespace hdt
 		// --- solver ---
 		c.numIterations = clampv(read(solver, "numIterations", c.numIterations), 4, 128);
 		c.erp = clampv(read(solver, "erp", c.erp), 0.01f, 1.0f);
-		c.minFps = clampv(read(solver, "min-fps", c.minFps), 1, 300);
+		// Same range as the menu slider (FSMPMenu.cpp): below 60 the physics engine misbehaves.
+		c.minFps = clampv(read(solver, "min-fps", c.minFps), 60, 300);
 		c.maxSubSteps = clampv(read(solver, "maxSubSteps", c.maxSubSteps), 1, 60);
 
 		// --- wind ---
 		c.windEnabled = read(wind, "enabled", c.windEnabled);
-		c.windStrength = clampv(read(wind, "windStrength", c.windStrength), 0.0f, 1000.0f);
+		// Same range as the menu slider (FSMPMenu.cpp).
+		c.windStrength = clampv(read(wind, "windStrength", c.windStrength), 0.0f, 100.0f);
 		c.distanceForNoWind = clampv(read(wind, "distanceForNoWind", c.distanceForNoWind), 0.0f, 10000.0f);
 		c.distanceForMaxWind = clampv(read(wind, "distanceForMaxWind", c.distanceForMaxWind), 0.0f, 10000.0f);
 

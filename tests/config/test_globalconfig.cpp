@@ -71,9 +71,9 @@ TEST_CASE("out-of-range numbers are clamped, not rejected")
 	CHECK(c.minScreenSizePercent == doctest::Approx(0.0f));                    // [0,100]
 	CHECK(c.numIterations == 4);                                               // [4,128]
 	CHECK(c.erp == doctest::Approx(1.0f));                                     // [0.01,1.0]
-	CHECK(c.minFps == 300);                                                    // [1,300]
+	CHECK(c.minFps == 300);                                                    // [60,300]
 	CHECK(c.maxSubSteps == 1);                                                 // [1,60]
-	CHECK(c.windStrength == doctest::Approx(0.0f));                            // [0,1000]
+	CHECK(c.windStrength == doctest::Approx(0.0f));                            // [0,100]
 	CHECK(c.distanceForMaxWind == doctest::Approx(10000.0f));                  // [0,10000]
 	CHECK(c.rotationSpeedLimit == doctest::Approx(100.0f));                    // [0,100]
 	CHECK(c.unclampedResetAngle == doctest::Approx(0.0f));                     // [0,360]
@@ -81,6 +81,17 @@ TEST_CASE("out-of-range numbers are clamped, not rejected")
 	CHECK(c.maximumActiveSkeletons == 200);                                    // [0,200]
 	CHECK(c.outputFontScale == doctest::Approx(GlobalConfig::maxFontScale));   // [0.6,2.0]
 	CHECK(c.overlayFontScale == doctest::Approx(GlobalConfig::minFontScale));  // [0.6,2.0]
+}
+
+TEST_CASE("min-fps and windStrength are clamped to the menu slider ranges")
+{
+	const GlobalConfig c = parseConfigJson(R"({
+		"solver": { "min-fps": 5 },
+		"wind": { "windStrength": 500.0 }
+	})");
+
+	CHECK(c.minFps == 60);
+	CHECK(c.windStrength == doctest::Approx(100.0f));
 }
 
 TEST_CASE("wrong-typed fields fall back to defaults")
