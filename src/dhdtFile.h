@@ -46,7 +46,8 @@ namespace hdt::dhdt
 	/// True when Windows opens `name` as that one file inside a folder. Windows itself decides, through two of its
 	/// documented functions:
 	/// - every character must be one the shell accepts in a long file name, and not a path separator or a wildcard
-	///   (PathGetCharTypeA): this refuses \ / : * ? " < > | and control characters;
+	///   (PathGetCharTypeA): this refuses \ / : * ? " < > | and control characters. A double-byte character of the
+	///   ANSI code page is skipped whole, since its second byte can equal one of those characters;
 	/// - the path of `name` inside kNameProbeFolder must come back unchanged from Windows' own path normalization
 	///   (GetFullPathNameA): this refuses "." and "..", a name Windows would cut its trailing dots or spaces from, and
 	///   a name the running Windows opens as a device (CON, COM1… on the versions that still reserve them inside a
@@ -56,8 +57,15 @@ namespace hdt::dhdt
 	{
 		if (name.empty())
 			return false;
-		for (const char c : name) {
-			const UINT type = PathGetCharTypeA(static_cast<unsigned char>(c));
+		for (size_t i = 0; i < name.size(); ++i) {
+			const auto c = static_cast<unsigned char>(name[i]);
+			if (IsDBCSLeadByte(c)) {
+				if (++i == name.size())
+					return false;
+				continue;
+			}
+
+			const UINT type = PathGetCharTypeA(c);
 			if (!(type & GCT_LFNCHAR) || (type & (GCT_SEPARATOR | GCT_WILD)))
 				return false;
 		}
@@ -69,17 +77,18 @@ namespace hdt::dhdt
 	}
 
 	/// The side file's name for the save SKSE names in a kSaveGame message, or in a kPreLoadGame message when `atLoad`
-	/// (`data`, `dataLen` bytes): the text before the first NUL within those bytes, at load without its trailing
-	/// kSaveGameExtension (any case), followed by kFileExtension. So a save gets the same side file when it is saved and
-	/// when it is loaded, even a save whose own name ends in ".ess". Nothing is returned when the stem is empty, "." or
-	/// "..", or when the result is not a plain file name (isPlainFileName): the name comes from the game and is joined
-	/// to a folder path, so such a save gets no side file rather than one elsewhere.
+	/// (`data`, `dataLen` bytes; a `dataLen` of 0 means the name ends at its NUL): the text before the first NUL
+	/// within those bytes, at load without its trailing kSaveGameExtension (any case), followed by kFileExtension. So a
+	/// save gets the same side file when it is saved and when it is loaded, even a save whose own name ends in ".ess".
+	/// Nothing is returned when the stem is empty, "." or "..", or when the result is not a plain file name
+	/// (isPlainFileName): the name comes from the game and is joined to a folder path, so such a save gets no side
+	/// file rather than one elsewhere.
 	inline std::optional<std::string> sideFileName(const char* data, uint32_t dataLen, bool atLoad)
 	{
 		if (!data)
 			return std::nullopt;
 
-		std::string stem(data, strnlen(data, dataLen));
+		std::string stem(data, dataLen ? strnlen(data, dataLen) : strlen(data));
 		if (atLoad && stem.size() >= kSaveGameExtension.size() &&
 			ToLowerAscii(stem.substr(stem.size() - kSaveGameExtension.size())) == kSaveGameExtension)
 			stem.resize(stem.size() - kSaveGameExtension.size());

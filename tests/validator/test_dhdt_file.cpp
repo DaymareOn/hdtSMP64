@@ -161,6 +161,21 @@ TEST_CASE("the save name ends at the message length even without a terminating N
 	CHECK(hdt::dhdt::sideFileName("ABC\0DEF", 8, false) == std::optional<std::string>("ABC.dhdt"));
 }
 
+TEST_CASE("a message length of 0 means the name ends at its NUL")
+{
+	CHECK(hdt::dhdt::sideFileName("ABC", 0, false) == std::optional<std::string>("ABC.dhdt"));
+	CHECK(hdt::dhdt::sideFileName("ABC.ess", 0, true) == std::optional<std::string>("ABC.dhdt"));
+	CHECK_FALSE(hdt::dhdt::sideFileName("", 0, false).has_value());
+}
+
+TEST_CASE("a double-byte character whose second byte is a backslash is part of the name")
+{
+	// 0x95 0x5C is one character on code page 932; on a single-byte code page 0x5C is a separator and the name is refused.
+	const bool doubleByte = IsDBCSLeadByte(0x95) != 0;
+	CHECK(hdt::dhdt::isPlainFileName("\x95\x5C.dhdt") == doubleByte);
+	CHECK(hdt::dhdt::isPlainFileName("\x95") == !doubleByte);
+}
+
 // Device names (CON, COM1…) are left out: whether Windows opens them as a device inside a folder depends on the
 // Windows version, and isPlainFileName follows the running one.
 TEST_CASE("isPlainFileName accepts ordinary names and refuses what Windows would not open as one file")
