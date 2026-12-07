@@ -3,6 +3,8 @@
 #include "ExternalOwner.h"
 #include "dhdtPapyrusFunctions.h"
 
+#include <intrin.h>
+
 hdt::PluginInterfaceImpl hdt::g_pluginInterface;
 
 void hdt::PluginInterfaceImpl::addListener(IPreStepListener* l)
@@ -91,6 +93,37 @@ void hdt::PluginInterfaceImpl::addShutdownListener(IShutdownListener* l)
 void hdt::PluginInterfaceImpl::removeShutdownListener(IShutdownListener* l)
 {
 	m_shutdownDispatcher.RemoveEventSink(l);
+}
+
+namespace
+{
+	// A tail call from the caller makes this name the caller's caller (for example SKSE), so it is for the log only.
+	std::string moduleNameAt(const void* address)
+	{
+		HMODULE module = nullptr;
+		wchar_t path[MAX_PATH]{};
+		if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+				static_cast<LPCWSTR>(address), &module) ||
+			!GetModuleFileNameW(module, path, MAX_PATH)) {
+			return "an unknown module";
+		}
+		std::wstring_view name(path);
+		name.remove_prefix(name.find_last_of(L"\\/") + 1);
+		return SKSE::stl::utf16_to_utf8(name).value_or("an unknown module");
+	}
+}
+
+void hdt::PluginInterfaceImpl::setPlayerBodyCameraDriven(bool active)
+{
+	if (m_playerBodyCameraDriven.exchange(active) != active) {
+		logger::info("{} {} the player's camera-driven body", moduleNameAt(_ReturnAddress()),
+			active ? "engaged" : "released");
+	}
+}
+
+bool hdt::PluginInterfaceImpl::isPlayerBodyCameraDriven() const
+{
+	return m_playerBodyCameraDriven.load();
 }
 
 void hdt::PluginInterfaceImpl::onPostPostLoad()

@@ -132,5 +132,15 @@ namespace hdt
 		// @brief Registers a listener for PluginShutdownEvent. Same contract as addFrameListener.
 		virtual void addShutdownListener(IShutdownListener*) = 0;
 		virtual void removeShutdownListener(IShutdownListener*) = 0;
+
+		// @brief Declares whether the caller drives the player's visible body with the camera (a first-person body mod).
+		// While set, hdtSMP64 simulates the player in body-local space: whole-body motion injects no velocity; gravity and
+		// animation-relative motion still apply. One switch for all plugins: the last call wins. Main thread, any time
+		// after MSG_STARTUP.
+		virtual void setPlayerBodyCameraDriven(bool) = 0;
+
+		// @brief Whether the player's body is declared camera-driven. A mesh owner simulating the player's meshes reads
+		// this to apply the same body-local treatment. Any thread.
+		virtual bool isPlayerBodyCameraDriven() const = 0;
 	};
 }

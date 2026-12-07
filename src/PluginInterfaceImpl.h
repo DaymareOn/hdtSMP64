@@ -35,6 +35,9 @@ namespace hdt
 		virtual void addShutdownListener(IShutdownListener* l) override;
 		virtual void removeShutdownListener(IShutdownListener* l) override;
 
+		virtual void setPlayerBodyCameraDriven(bool active) override;
+		virtual bool isPlayerBodyCameraDriven() const override;
+
 		void onPostPostLoad();
 
 		void onPreStep(const PreStepEvent& e) { m_preStepDispatcher.SendEvent(std::addressof(e)); }
@@ -60,6 +63,8 @@ namespace hdt
 		RE::BSTEventSource<PluginFrameEvent> m_frameDispatcher;
 		RE::BSTEventSource<PluginFrameSyncEvent> m_frameSyncDispatcher;
 		RE::BSTEventSource<PluginShutdownEvent> m_shutdownDispatcher;
+
+		std::atomic<bool> m_playerBodyCameraDriven{ false };
 
 		SKSE::PluginHandle m_sksePluginHandle;
 		SKSE::MessagingInterface* m_skseMessagingInterface;

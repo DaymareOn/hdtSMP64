@@ -2,6 +2,8 @@
 
 namespace hdt
 {
+	inline constexpr RE::FormID kPlayerFormID = 0x14;
+	inline constexpr const char* kNpcRootNodeName = "NPC Root [Root]";
 
 	// Returns true if obj looks like a valid NiObject safe to call virtuals on.
 	// VR's NiStream can leave bones[] slots as null or as raw char* pointers for
