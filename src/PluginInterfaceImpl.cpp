@@ -97,18 +97,14 @@ void hdt::PluginInterfaceImpl::removeShutdownListener(IShutdownListener* l)
 
 namespace
 {
-	HMODULE moduleAt(const void* address)
+	// A tail call from the caller makes this name the caller's caller (for example SKSE), so it is for the log only.
+	std::string moduleNameAt(const void* address)
 	{
 		HMODULE module = nullptr;
-		GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-			static_cast<LPCWSTR>(address), &module);
-		return module;
-	}
-
-	std::string moduleName(HMODULE module)
-	{
 		wchar_t path[MAX_PATH]{};
-		if (!module || !GetModuleFileNameW(module, path, MAX_PATH)) {
+		if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+				static_cast<LPCWSTR>(address), &module) ||
+			!GetModuleFileNameW(module, path, MAX_PATH)) {
 			return "an unknown module";
 		}
 		std::wstring_view name(path);
@@ -119,17 +115,10 @@ namespace
 
 void hdt::PluginInterfaceImpl::setPlayerBodyCameraDriven(bool active)
 {
-	const HMODULE caller = moduleAt(_ReturnAddress());
-	if (m_cameraDriverModule && caller != m_cameraDriverModule) {
-		logger::warn("Ignored setPlayerBodyCameraDriven({}) from {}: {} drives the player's body", active,
-			moduleName(caller), moduleName(m_cameraDriverModule));
-		return;
+	if (m_playerBodyCameraDriven.exchange(active) != active) {
+		logger::info("{} {} the player's camera-driven body", moduleNameAt(_ReturnAddress()),
+			active ? "engaged" : "released");
 	}
-	if (active != m_playerBodyCameraDriven.load()) {
-		logger::info("{} {} the player's camera-driven body", moduleName(caller), active ? "engaged" : "released");
-	}
-	m_cameraDriverModule = active ? caller : nullptr;
-	m_playerBodyCameraDriven.store(active);
 }
 
 bool hdt::PluginInterfaceImpl::isPlayerBodyCameraDriven() const

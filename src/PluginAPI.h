@@ -135,8 +135,8 @@ namespace hdt
 
 		// @brief Declares whether the caller drives the player's visible body with the camera (a first-person body mod).
 		// While set, hdtSMP64 simulates the player in body-local space: whole-body motion injects no velocity; gravity and
-		// animation-relative motion still apply. The plugin that sets true owns the switch until it sets false; calls
-		// from other plugins meanwhile are ignored and logged. Main thread, any time after MSG_STARTUP.
+		// animation-relative motion still apply. One switch for all plugins: the last call wins. Main thread, any time
+		// after MSG_STARTUP.
 		virtual void setPlayerBodyCameraDriven(bool) = 0;
 
 		// @brief Whether the player's body is declared camera-driven. A mesh owner simulating the player's meshes reads
