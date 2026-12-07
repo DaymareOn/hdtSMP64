@@ -22,9 +22,9 @@ namespace hdt
 
 		// Lock/unlock a bone's translation on individual world axes while leaving its rotation (jiggle)
 		// under physics. Each of lockX/lockY/lockZ freezes that world axis (Bullet linear factor -> 0);
-		// passing false restores normal translation on that axis. Session-only, and unlike TogglePhysics
+		// passing false restores normal translation on that axis. Saved with the game, and unlike TogglePhysics
 		// the bone stays a dynamic, rotating body instead of becoming kinematic.
-		// Returns a Bool array parallel to boneNames: entry i = whether that bone was found (and locked).
+		// Returns a Bool array parallel to boneNames: entry i = whether the actor carries that bone now (the lock is kept either way).
 		std::vector<bool> LockTranslation(RE::StaticFunctionTag* base, RE::Actor* actor, std::vector<RE::BSFixedString> boneNames, bool lockX, bool lockY, bool lockZ);
 
 		// Reset an actor's SMP physics systems
