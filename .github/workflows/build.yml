@@ -737,3 +737,14 @@ jobs:
           dotnet tool install -g BUTR.NexusUploader --version 4.0.0
           "$HOME/.dotnet/tools/unex" upload "$NEXUS_MOD_ID" "$ARCHIVE" --game "$NEXUS_GAME" --file-name "$FILE_NAME" --version "$VERSION" \
             --category "$CATEGORY" --no-version-update "$SKIP_MOD_VERSION" --set-main-vortex "$PRIMARY_DOWNLOAD"
+
+  # Posts the release's notes to Nexus's changelog tab once the files are uploaded. A stable release put the same
+  # version on two files, so this runs once rather than once per file.
+  nexus_changelog:
+    name: nexus changelog
+    needs: [prepare, nexus]
+    if: needs.nexus.result == 'success'
+    uses: ./.github/workflows/nexus-changelog.yml
+    with:
+      tag: v${{ needs.prepare.outputs.tag_version }}
+    secrets: inherit

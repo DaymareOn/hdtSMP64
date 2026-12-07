@@ -1,0 +1,113 @@
+name: Nexus changelog
+
+# Posts a release's notes to the Nexus changelog tab. build.yml calls it after each upload, and it can be dispatched by
+# hand to fill in a release that was uploaded without one.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag whose notes to post, e.g. v4.2.0 or v4.2.0-beta.1"
+        required: true
+        type: string
+    secrets:
+      NEXUSMODS_API_KEY:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose notes to post, e.g. v4.2.0 or v4.2.0-beta.1"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    name: nexus changelog (${{ inputs.tag }})
+    runs-on: ubuntu-latest
+    concurrency:
+      group: nexus-changelog-${{ inputs.tag }}
+      cancel-in-progress: false
+    env:
+      NEXUS_GAME: skyrimspecialedition
+      NEXUS_MOD_ID: "57339"
+    steps:
+      - name: Read the release notes
+        id: notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          # Nexus names a beta "4.2.0beta1", since mod managers misorder "4.2.0-beta.10" (see build.yml).
+          if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            VERSION="${BASH_REMATCH[1]}"
+          elif [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-beta\.([0-9]+)$ ]]; then
+            VERSION="${BASH_REMATCH[1]}beta${BASH_REMATCH[2]}"
+          else
+            echo "::error::${TAG} is not a stable or beta release tag, so it has no Nexus version."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          # The notes after their header lines (title, build date, commit).
+          BODY=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body | sed '1,/^\r\?$/d')
+          if [ -z "$BODY" ]; then
+            echo "::error::Release ${TAG} has no notes to post."
+            exit 1
+          fi
+          {
+            echo "notes<<CHANGELOG_EOF"
+            echo "$BODY"
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Convert the notes to plain text
+        id: text
+        uses: alandtse/nexus-workflows/.github/actions/changelog-text@e2231c45886627ce61d2b3ec415da587e1b715e4
+        with:
+          changelog: ${{ steps.notes.outputs.notes }}
+
+      - name: Post the changelog to Nexus
+        shell: bash
+        env:
+          UNEX_APIKEY: ${{ secrets.NEXUSMODS_API_KEY }}
+          UNEX_GAME: ${{ env.NEXUS_GAME }}
+          UNEX_MODID: ${{ env.NEXUS_MOD_ID }}
+          UNEX_CHANGELOG: ${{ steps.text.outputs.text }}
+          VERSION: ${{ steps.notes.outputs.version }}
+        run: |
+          # Whether Nexus has a file of this version ("missing"), and whether it has its changelog yet ("posted" or
+          # "pending"). Fails when Nexus cannot be asked.
+          nexus_state() {
+            local files
+            files=$(curl -fsS -H "apikey: $UNEX_APIKEY" "https://api.nexusmods.com/v1/games/$UNEX_GAME/mods/$UNEX_MODID/files.json") || return 1
+            jq -r --arg v "$VERSION" '[.files[] | select(.version == $v)] | if length == 0 then "missing" elif any(.[]; (.changelog_html // "") != "") then "posted" else "pending" end' <<< "$files"
+          }
+          lookup_failed() {
+            echo "::error::Nexus could not be asked about ${VERSION}, so no changelog was posted. Nexus adds a posted changelog instead of replacing it, so a post that may repeat one is not tried. Run this workflow again."
+            exit 1
+          }
+
+          current=$(nexus_state) || lookup_failed
+          if [ "$current" = "missing" ]; then
+            echo "::notice::Nexus has no file of version ${VERSION}, so there is nothing to attach a changelog to."
+            exit 0
+          elif [ "$current" = "posted" ]; then
+            echo "::notice::Nexus already has a changelog for ${VERSION}."
+            exit 0
+          fi
+
+          dotnet tool update --global BUTR.NexusUploader --version 4.0.0
+          for attempt in 1 2 3; do
+            "$HOME/.dotnet/tools/unex" changelog "$VERSION" && exit 0
+            sleep $((attempt * 10))
+            # The post may have gone through with its reply lost: look before adding the same text again.
+            current=$(nexus_state) || lookup_failed
+            if [ "$current" = "posted" ]; then
+              echo "::notice::The changelog for ${VERSION} reached Nexus."
+              exit 0
+            fi
+          done
+          echo "::error::The changelog for ${VERSION} was not posted to Nexus. Run this workflow again to retry."
+          exit 1
