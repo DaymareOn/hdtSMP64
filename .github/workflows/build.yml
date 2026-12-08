@@ -599,7 +599,7 @@ jobs:
             category: main
             update_mod_version: false
             primary_download: false
-            archive_previous: true
+            archive_previous: false
             description: "Newest FSMP build: usually a beta, or the latest stable release until the next beta. Install this or the stable FSMP file, not both. Changes: https://github.com/${{ github.repository }}/releases/tag/v${{ needs.prepare.outputs.tag_version }}"
     # Beta and master runs can finish together; one queue per file plus the newest-tag check stops an older build landing last.
     concurrency:
