@@ -312,3 +312,147 @@ TEST_CASE("a successful save leaves only the side file in the folder")
 	CHECK(readFile(folder.path / "Save1.dhdt") == "00000015 1\nc.xml\td.xml\n");
 	CHECK(std::distance(std::filesystem::directory_iterator(folder.path), std::filesystem::directory_iterator()) == 1);
 }
+
+namespace
+{
+	constexpr auto kEveryActorLives = [](uint32_t) { return true; };
+
+	hdt::dhdt::SideFileContents parseFile(const std::string& text)
+	{
+		std::istringstream in(text);
+		return hdt::dhdt::parseSideFile(in);
+	}
+
+	// A side file with both sections, as a save with one override and two locks writes it.
+	const std::string kFileWithLocks =
+		"00000014 1\n"
+		"a.xml\tb.xml\n"
+		"#locks v1\n"
+		"00000014\tXZ\tnpc l breast\n"
+		"FF000801\tY\thair\n";
+}
+
+TEST_CASE("translation locks are written after the overrides, one line per lock, by form ID then bone name")
+{
+	hdt::dhdt::TranslationLockRegistry locks;
+	locks.set(0xFF000801, "Hair", { false, true, false });
+	locks.set(0x00000014, "NPC L Breast", { true, false, true });
+
+	hdt::dhdt::OverrideMap overrides;
+	overrides[0x00000014]["a.xml"] = "b.xml";
+
+	CHECK(hdt::dhdt::formatOverrides(overrides) + hdt::dhdt::formatTranslationLocks(locks, kEveryActorLives) == kFileWithLocks);
+	CHECK(hdt::dhdt::formatTranslationLocks(hdt::dhdt::TranslationLockRegistry{}, kEveryActorLives).empty());
+}
+
+TEST_CASE("the locks of an actor that no longer exists are not written")
+{
+	hdt::dhdt::TranslationLockRegistry locks;
+	locks.set(0x00000014, "Hair", { true, true, true });
+	locks.set(0xFF000801, "Hair", { true, true, true });
+
+	const auto onlyThePlayerLives = [](uint32_t formID) { return formID == 0x00000014; };
+	CHECK(hdt::dhdt::formatTranslationLocks(locks, onlyThePlayerLives) == "#locks v1\n00000014\tXYZ\thair\n");
+	CHECK(hdt::dhdt::formatTranslationLocks(locks, [](uint32_t) { return false; }).empty());
+}
+
+TEST_CASE("a side file is read back into the same overrides and the same locks")
+{
+	const auto contents = parseFile(kFileWithLocks);
+	CHECK(contents.overrides == std::vector<hdt::dhdt::OverrideEntry>{ { 0x00000014, "a.xml", "b.xml" } });
+	CHECK(contents.locks == std::vector<hdt::dhdt::LockEntry>{
+								{ 0x00000014, "npc l breast", { true, false, true } },
+								{ 0xFF000801, "hair", { false, true, false } },
+							});
+	CHECK(contents.droppedLockLines == 0);
+	CHECK_FALSE(contents.unknownLocksVersion);
+
+	// Writing what was read gives the same file.
+	hdt::dhdt::TranslationLockRegistry locks;
+	for (const auto& lock : contents.locks)
+		locks.set(lock.actorFormID, lock.boneName, lock.axes);
+	CHECK(hdt::dhdt::formatTranslationLocks(locks, kEveryActorLives) == "#locks v1\n00000014\tXZ\tnpc l breast\nFF000801\tY\thair\n");
+}
+
+TEST_CASE("any bone name a script may lock is read back as it was written")
+{
+	// Names with spaces at either end, non-ASCII bytes, the longest allowed, and names that look like the other columns.
+	const std::vector<std::string> names = { "a b", " lead", "trail ", "caf\xC3\xA9", std::string(256, 'a'), "x", "xyz",
+		"00000014", "#locks v1" };
+	hdt::dhdt::TranslationLockRegistry locks;
+	for (const auto& name : names) {
+		REQUIRE(hdt::dhdt::isValidBoneName(name));
+		locks.set(0x00000014, name, { false, true, false });
+	}
+
+	const auto contents = parseFile(hdt::dhdt::formatTranslationLocks(locks, kEveryActorLives));
+	CHECK(contents.droppedLockLines == 0);
+	hdt::dhdt::TranslationLockRegistry readBack;
+	for (const auto& lock : contents.locks)
+		readBack.set(lock.actorFormID, lock.boneName, lock.axes);
+	for (const auto& name : names) {
+		CAPTURE(name);
+		CHECK(readBack.find(0x00000014, name) == hdt::TranslationLockAxes{ false, true, false });
+	}
+	CHECK(contents.locks.size() == names.size());
+}
+
+TEST_CASE("a side file written before locks were saved gives its overrides and no lock")
+{
+	const auto contents = parseFile("00000014 1\na.xml\tb.xml\n\nFF000801 1\nc.xml\td.xml\n");
+	CHECK(contents.overrides.size() == 2);
+	CHECK(contents.locks.empty());
+	CHECK(contents.droppedLockLines == 0);
+}
+
+TEST_CASE("the previous DLL's reader stops at the locks section and keeps every override before it")
+{
+	// parseOverrides is that reader's loop, moved unchanged (it reads the whole file, from the start).
+	std::istringstream in(kFileWithLocks);
+	CHECK(hdt::dhdt::parseOverrides(in) == std::vector<hdt::dhdt::OverrideEntry>{ { 0x00000014, "a.xml", "b.xml" } });
+
+	// A file with locks and no override: it reads nothing, and fails on nothing.
+	std::istringstream onlyLocks("#locks v1\n00000014\tX\thair\n");
+	CHECK(hdt::dhdt::parseOverrides(onlyLocks).empty());
+}
+
+TEST_CASE("a malformed lock line is dropped alone")
+{
+	const auto contents = parseFile(
+		"#locks v1\n"
+		"00000014\tX\tgood one\n"
+		"00000014\tX\n"               // no bone name column
+		"nothex\tX\thair\n"           // bad form ID
+		"00000014\t\thair\n"          // no axis
+		"00000014\tYX\thair\n"        // axes out of order
+		"00000014\tXX\thair\n"        // repeated axis
+		"00000014\tW\thair\n"         // not an axis
+		"00000014\tx\thair\n"         // lower-case axis
+		"00000014\tZ\t\n"             // empty bone name
+		"00000014\tZ\tcontrol\x01\n"  // control character in the name
+		"FF000801\tYZ\tlast good one\r\n"
+		"\n");
+	CHECK(contents.locks == std::vector<hdt::dhdt::LockEntry>{
+								{ 0x00000014, "good one", { true, false, false } },
+								{ 0xFF000801, "last good one", { false, true, true } },
+							});
+	CHECK(contents.droppedLockLines == 9);
+}
+
+TEST_CASE("a malformed overrides section does not hide the locks")
+{
+	const auto contents = parseFile("00000014 2\na.xml\tb.xml\nno tab here\n#locks v1\n00000014\tX\thair\n");
+	CHECK(contents.overrides == std::vector<hdt::dhdt::OverrideEntry>{ { 0x00000014, "a.xml", "b.xml" } });
+	CHECK(contents.locks == std::vector<hdt::dhdt::LockEntry>{ { 0x00000014, "hair", { true, false, false } } });
+}
+
+TEST_CASE("a locks section of an unknown version is not read")
+{
+	for (const char* marker : { "#locks v2", "#locks", "#locks v1 extra" }) {
+		CAPTURE(marker);
+		const auto contents = parseFile(std::string("00000014 1\na.xml\tb.xml\n") + marker + "\n00000014\tX\thair\n");
+		CHECK(contents.overrides.size() == 1);
+		CHECK(contents.locks.empty());
+		CHECK(contents.unknownLocksVersion);
+	}
+}
