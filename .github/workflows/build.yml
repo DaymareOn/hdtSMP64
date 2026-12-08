@@ -5,13 +5,13 @@ on:
       - master
       - dev
       - hardenrelease
-      # Publish any branch under ci/ (e.g. ci/skse-menu-framework) to build all AVX variants and a
+      # Publish any branch under preview/ (e.g. preview/skse-menu-framework) to build all AVX variants and a
       # prerelease, without editing this file. The "/" lives only in the branch name; the versioning
       # step below sanitizes it to "-" in the version string.
-      # Creating a ci/ branch from commits that already exist on another branch does NOT start a
+      # Creating a preview/ branch from commits that already exist on another branch does NOT start a
       # run: that push has an empty changed-file list, so the paths filter below matches nothing.
       # Push one commit touching a listed path to start the build.
-      - "ci/**"
+      - "preview/**"
     paths:
       - "**.cpp"
       - "**.h"
@@ -25,7 +25,7 @@ on:
       - ".gitmodules"
       - "extern/**"
       - "cmake/**"
-      - ".github/workflows/**"
+      - ".github/workflows/build.yml"
       - "fomod tree/**"
   workflow_dispatch:
     inputs:
@@ -38,7 +38,7 @@ on:
       - master
       - dev
       - hardenrelease
-      - "ci/**"
+      - "preview/**"
     paths:
       - "**.cpp"
       - "**.h"
@@ -52,7 +52,7 @@ on:
       - ".gitmodules"
       - "extern/**"
       - "cmake/**"
-      - ".github/workflows/**"
+      - ".github/workflows/build.yml"
       - "fomod tree/**"
 
 permissions:
@@ -256,12 +256,12 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: |
           SHOULD_RELEASE=false
-          # ci/** branches exist specifically to publish a tester prerelease on every push, so always
+          # preview/** branches exist specifically to publish a tester prerelease on every push, so always
           # release for them. The commit-message filter below is only meant for dev/master, and it relies on
           # github.event.commits, which GitHub leaves EMPTY when the pushed commits already exist in the repo
           # (e.g. a force-push of the same commits that were just pushed to another branch) -- which would
-          # otherwise silently skip the ci/ prerelease.
-          if [[ "$REF_NAME" == ci/* ]]; then
+          # otherwise silently skip the preview/ prerelease.
+          if [[ "$REF_NAME" == preview/* ]]; then
             SHOULD_RELEASE=true
           else
             # We loop through each message
