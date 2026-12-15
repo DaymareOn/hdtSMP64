@@ -131,6 +131,8 @@ namespace hdt
 			float m_gravityFactor = 1.0f;
 			float m_windFactor = 1.0f;
 			float m_windTwist = 1.0f;
+			SkinnedMeshBone::WorldContact m_worldContact = SkinnedMeshBone::WorldContact::None;
+			float m_worldContactMargin = 0.75f;
 			btVector3 m_angularFactor = btVector3(1, 1, 1);
 			U32 m_collisionFilter = 0;
 		};

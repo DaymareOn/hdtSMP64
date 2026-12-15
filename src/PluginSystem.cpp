@@ -236,7 +236,7 @@ namespace hdt
 	float PluginSystem::getInverseMass(std::uint32_t index) const
 	{
 		auto* b = bone(index);
-		return b && !b->m_rig.isStaticOrKinematicObject() ? b->m_rig.getInvMass() : 0.0f;
+		return b ? freeInverseMass(b->m_rig) : 0.0f;
 	}
 
 	void PluginSystem::setMassScale(std::uint32_t index, float scale)
@@ -261,6 +261,16 @@ namespace hdt
 	{
 		if (auto* b = bone(index); b && finite(impulse)) {
 			b->m_rig.applyCentralImpulse(toBt(impulse));
+		}
+	}
+
+	void PluginSystem::setWorldContactEnabled(std::uint32_t index, bool enabled)
+	{
+		if (auto* b = bone(index)) {
+			b->m_worldContactEnabled = enabled;
+			if (!enabled) {
+				b->clearWorldPlanes();
+			}
 		}
 	}
 

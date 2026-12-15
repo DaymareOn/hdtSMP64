@@ -115,9 +115,9 @@ namespace hdt
 	// until destroy. An out-of-range index does nothing and returns false or zero.
 	//
 	// Where each call may be made:
-	// - Mutating calls (pinBone, pinBoneToNode, unpinBone, setBodyState, setMassScale, applyCentralImpulse, applyForceField, setAngularFactor,
-	//   setWindFactor, setSpringOptions): from a PluginBeforeWriteEvent listener, where the change reaches this frame's nodes, or from
-	//   PluginShutdownEvent. Not from PreStepEvent or PostStepEvent, which run on the simulation thread.
+	// - Mutating calls (pinBone, pinBoneToNode, unpinBone, setBodyState, setMassScale, applyCentralImpulse, applyForceField,
+	//   setAngularFactor, setWindFactor, setSpringOptions, setWorldContactEnabled): from a PluginBeforeWriteEvent listener, where the
+	//   change reaches this frame's nodes, or from PluginShutdownEvent. Not from PreStepEvent or PostStepEvent, which run on the simulation thread.
 	// - applyCentralForce: from a PreStepEvent listener (it accumulates until the end of that step) or
 	//   PluginBeforeWriteEvent.
 	// - Reads (bone queries, getBodyState, getInverseMass, getWindVelocity, getWindForce, getSpring, isBonePinned,
@@ -204,6 +204,11 @@ namespace hdt
 		virtual bool getSpring(std::uint32_t index, SpringInfo& out) const = 0;
 		// @brief Replaces the spring's options.
 		virtual void setSpringOptions(std::uint32_t index, const SpringOptions& options) = 0;
+
+		// @brief Switches the bone's <world-contact> on or off; it is on unless the XML gave the bone none. Use it to
+		// stop a bone that is cut away from keeping a wall out. World contact is meant for cloth that hangs in one place: a
+		// surface is judged by where the bone was when the simulation last started or was reset. Same context as pinBone.
+		virtual void setWorldContactEnabled(std::uint32_t index, bool enabled) = 0;
 
 	protected:
 		~IPluginSystem() = default;

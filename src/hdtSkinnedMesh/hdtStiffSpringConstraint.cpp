@@ -48,23 +48,16 @@ namespace hdt
 		const auto end = [](const SkinnedMeshBone& bone) {
 			const btRigidBody& rig = bone.m_rig;
 			return LengthLimitEnd{ rig.getWorldTransform() * bone.m_rigToLocal.getOrigin(), rig.getLinearVelocity(),
-				rig.isStaticOrKinematicObject() ? 0.0f : rig.getInvMass() };
+				freeInverseMass(rig) };
 		};
 		const auto change = limitLength(end(*m_boneA), end(*m_boneB), maxLength);
 		if (!change) {
 			return false;
 		}
 		const auto move = [](btRigidBody& rig, const LengthLimitChange& change) {
-			if (rig.isStaticOrKinematicObject()) {
-				return;
+			if (!rig.isStaticOrKinematicObject()) {
+				shiftBody(rig, change.offset, change.velocityChange);
 			}
-			btTransform transform = rig.getWorldTransform();
-			transform.setOrigin(transform.getOrigin() + change.offset);
-			rig.setWorldTransform(transform);
-			rig.setInterpolationWorldTransform(transform);
-			const btVector3 velocity = rig.getLinearVelocity() + change.velocityChange;
-			rig.setLinearVelocity(velocity);
-			rig.setInterpolationLinearVelocity(velocity);
 		};
 		move(m_boneA->m_rig, change->a);
 		move(m_boneB->m_rig, change->b);

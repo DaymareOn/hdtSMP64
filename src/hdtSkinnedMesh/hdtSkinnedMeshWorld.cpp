@@ -182,6 +182,7 @@ namespace hdt
 			return;
 		}
 
+		system->resetWorldContacts();
 		m_systems.push_back(hdt::make_smart(system));
 		for (size_t i = 0; i < system->m_meshes.size(); ++i) {
 			addCollisionObject(system->m_meshes[i].get(), 1, 1);
@@ -317,6 +318,8 @@ namespace hdt
 			stepAndTrace(remainingTimeStep);
 		for (auto& system : m_systems)
 			system->projectHardLimits();
+		for (auto& system : m_systems)
+			system->projectWorldContacts(m_traceFrameOffset);
 		clearForces();
 
 		_bodies.clear();

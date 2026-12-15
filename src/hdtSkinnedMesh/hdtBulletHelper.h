@@ -453,4 +453,22 @@ namespace hdt
 			return !m_flag.exchange(true, std::memory_order_acquire);
 		}
 	};
+
+	// @brief The body's inverse mass, or 0 while it is held in place.
+	inline float freeInverseMass(const btRigidBody& body)
+	{
+		return body.isStaticOrKinematicObject() ? 0.0f : body.getInvMass();
+	}
+
+	// @brief Moves a body and changes its speed outside a step, in both states Bullet keeps.
+	inline void shiftBody(btRigidBody& body, const btVector3& offset, const btVector3& velocityChange)
+	{
+		btTransform transform = body.getWorldTransform();
+		transform.setOrigin(transform.getOrigin() + offset);
+		body.setWorldTransform(transform);
+		body.setInterpolationWorldTransform(transform);
+		const btVector3 velocity = body.getLinearVelocity() + velocityChange;
+		body.setLinearVelocity(velocity);
+		body.setInterpolationLinearVelocity(velocity);
+	}
 }
