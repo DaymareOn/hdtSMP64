@@ -80,33 +80,13 @@ namespace hdt
 		const int range = randomGeneratorLowMoreProbable(0, 5, 6, 50, 10);
 		const float rangeF = range / 10.0f;
 
-		RE::NiPoint3 direction{ 0.f, 1.f, 0.f };
+		// windAngle is the engine's live heading in radians, and the drift vector is (cos, sin).
+		const float jitter = static_cast<float>(randomGenerator(-static_cast<int>(rangeF), static_cast<int>(rangeF)));
+		const float theta = skyPtr->windAngle + jitter * DEG_TO_RAD;
+		const RE::NiPoint3 direction{ std::cos(theta), std::sin(theta), 0.f };
 
-		if (skyPtr->currentWeather) {
-			logger::debug(
-				"Wind Speed: {:.2f}, Wind Direction: {:.2f}, Weather Wind Speed: {:.2f} WindDir: {:.2f} WindDirRange: {:.2f}",
-				skyPtr->windSpeed,
-				skyPtr->windAngle,
-				static_cast<float>(skyPtr->currentWeather->data.windSpeed),
-				static_cast<float>(skyPtr->currentWeather->data.windDirection * 180.0f / 256.0f),
-				static_cast<float>(skyPtr->currentWeather->data.windDirectionRange * 360.0f / 256.0f));
-
-			// use weather wind info
-			// Wind Speed is the only thing that changes. Wind direction and range are same all the time as set in CK.
-			const float theta = (skyPtr->currentWeather->data.windDirection * 180.0f / 256.0f) - 90.0f +
-			                    static_cast<float>(randomGenerator(static_cast<int>(-rangeF), static_cast<int>(rangeF)));
-			direction = rotate(direction, RE::NiPoint3(0, 0, 1.0f), theta * DEG_TO_RAD);
-			world->setWind(direction, world->m_windStrength * scaleSkyrim * skyPtr->windSpeed);
-
-		} else {
-			logger::debug("Wind Speed: {:.2f}, Wind Direction: {:.2f}", skyPtr->windSpeed, skyPtr->windAngle);
-
-			// use sky wind info
-			const int randOffset = randomGenerator(0, 2 * static_cast<int>(rangeF)) - static_cast<int>(rangeF);
-			const float theta = (skyPtr->windAngle * 180.0f / 256.0f) - 90.0f + static_cast<float>(randOffset);
-			direction = rotate(direction, RE::NiPoint3(0, 0, 1.0f), theta * DEG_TO_RAD);
-			world->setWind(direction, world->m_windStrength * scaleSkyrim * skyPtr->windSpeed);
-		}
+		logger::debug("Wind Speed: {:.2f}, Wind Direction: {:.2f} rad", skyPtr->windSpeed, skyPtr->windAngle);
+		world->setWind(direction, world->m_windStrength * scaleSkyrim * skyPtr->windSpeed);
 
 		m_precipDirection = direction;
 		m_cooldown = SHORT_COOLDOWN;
