@@ -4,6 +4,7 @@
 #include "hdtBoneScaleConstraint.h"
 #include "hdtSkinnedMeshBody.h"
 #include "hdtSkinnedMeshShape.h"
+#include "hdtStiffSpringConstraint.h"
 
 namespace hdt
 {
@@ -38,6 +39,23 @@ namespace hdt
 
 			m_bones[i]->writeTransform();
 		}
+	}
+
+	std::vector<StiffSpringConstraint*> SkinnedMeshSystem::stiffSprings() const
+	{
+		std::vector<StiffSpringConstraint*> springs;
+		const auto add = [&springs](const std::vector<RE::BSTSmartPointer<BoneScaleConstraint>>& constraints) {
+			for (auto& c : constraints) {
+				if (auto* spring = dynamic_cast<StiffSpringConstraint*>(c.get())) {
+					springs.push_back(spring);
+				}
+			}
+		};
+		add(m_constraints);
+		for (auto& group : m_constraintGroups) {
+			add(group->m_constraints);
+		}
+		return springs;
 	}
 
 	void SkinnedMeshSystem::internalUpdate()

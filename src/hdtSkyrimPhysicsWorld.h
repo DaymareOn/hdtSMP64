@@ -37,6 +37,8 @@ namespace hdt
 		RE::BSEventNotifyControl ProcessEvent(const SKSE::CameraEvent* evn, RE::BSTEventSource<SKSE::CameraEvent>* dispatcher) override;
 
 		bool isSuspended() { return m_suspended; }
+		bool isLoading() const { return m_loading; }
+		const btVector3& windVelocity() const { return m_windSpeed; }
 
 		void suspend(bool loading = false)
 		{

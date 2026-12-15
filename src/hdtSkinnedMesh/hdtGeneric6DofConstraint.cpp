@@ -28,11 +28,9 @@ namespace hdt
 		if (btFuzzyZero(newScaleA - m_scaleA) && btFuzzyZero(newScaleB - m_scaleB))
 			return;
 
-		float w0 = m_boneA->m_rig.getInvMass();
-		float w1 = m_boneB->m_rig.getInvMass();
 		auto factorA = newScaleA / m_scaleA;
 		auto factorB = newScaleB / m_scaleB;
-		auto factor = (factorA * w0 + factorB * w1) / (w0 + w1);
+		auto factor = weightedScale(factorA, factorB);
 		auto factor2 = factor * factor;
 		auto factor3 = factor2 * factor;
 		auto factor5 = factor3 * factor2;

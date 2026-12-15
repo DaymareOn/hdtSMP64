@@ -24,7 +24,12 @@ namespace hdt
 	{
 		auto oldScale = m_currentTransform.getScale();
 
-		m_currentTransform = convertNi(m_node->world);
+		RE::NiTransform world = m_node->world;
+		if (m_pinTarget) {
+			world.rotate = m_pinTarget->world.rotate;
+			world.translate = m_pinTarget->world.translate;
+		}
+		m_currentTransform = convertNi(world);
 
 		auto newScale = m_currentTransform.getScale();
 		auto current = m_rig.getWorldTransform();

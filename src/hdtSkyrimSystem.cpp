@@ -584,6 +584,10 @@ namespace hdt
 					cinfo.m_gravityFactor = btClamped(m_reader->readFloat(), 0.0f, 1.0f);
 				} else if (name == "wind-factor") {
 					cinfo.m_windFactor = std::max(m_reader->readFloat(), 0.0f);
+				} else if (name == "wind-twist") {
+					cinfo.m_windTwist = std::max(m_reader->readFloat(), 0.0f);
+				} else if (name == "angular-factor") {
+					cinfo.m_angularFactor = m_reader->readVector3();
 				} else {
 					logger::warn("unknown element - {}", name.c_str());
 					m_reader->skipCurrentElement();
@@ -773,6 +777,8 @@ namespace hdt
 			bone->m_marginMultipler = boneTemplate.m_marginMultipler;
 			bone->m_gravityFactor = boneTemplate.m_gravityFactor;
 			bone->m_windFactor = boneTemplate.m_windFactor;
+			bone->m_windTwist = boneTemplate.m_windTwist;
+			bone->m_rig.setAngularFactor(boneTemplate.m_angularFactor);
 
 			bone->readTransform(RESET_PHYSICS);
 
@@ -1417,6 +1423,13 @@ namespace hdt
 					dest.damping = std::max(m_reader->readFloat(), 0.0f);
 				else if (name == "equilibrium")
 					dest.equilibriumFactor = btClamped(m_reader->readFloat(), 0.0f, 1.0f);
+				else if (name == "limit-mode") {
+					const auto mode = m_reader->readText();
+					dest.correctiveLimit = mode == "corrective";
+					if (!dest.correctiveLimit && mode != "default")
+						logger::warn("unknown limit-mode - {}", mode);
+				} else if (name == "solver-iterations")
+					dest.solverIterations = m_reader->readInt();
 				else {
 					logger::warn("unknown element - {}", name.c_str());
 					m_reader->skipCurrentElement();
@@ -1505,6 +1518,8 @@ namespace hdt
 		constraint->m_stiffness = cinfo.stiffness;
 		constraint->m_damping = cinfo.damping;
 		constraint->m_equilibriumPoint = constraint->m_minDistance * cinfo.equilibriumFactor + constraint->m_maxDistance * (1 - cinfo.equilibriumFactor);
+		constraint->m_correctiveLimit = cinfo.correctiveLimit;
+		constraint->overrideSolverIterations(cinfo.solverIterations);
 		return constraint;
 	}
 

@@ -107,8 +107,8 @@ namespace hdt
 		// Exponential average - becomes the tick; the tick equals the average interval when the interval is stable.
 		m_averageInterval += (interval - m_averageInterval) * .125f;
 
-		// No need to calculate physics if there is no active skeleton.
-		if (!disabled && hdt::ActorManager::instance()->activeSkeletons) {
+		// No need to calculate physics if there is no active skeleton, unless a plugin asked for the simulation to run.
+		if (!disabled && (hdt::ActorManager::instance()->activeSkeletons || g_pluginInterface.simulationRequested())) {
 			// The tick is the given time for each computation substep. We set it to the average fps
 			// to have one average computation each frame when everything is usual.
 			// In case of poor fps, we set it to the configured minimum engine value (60 Hz),
@@ -419,6 +419,7 @@ namespace hdt
 
 			if (m_pendingTransformUpdate) {
 				std::lock_guard<decltype(m_lock)> l(m_lock);
+				g_pluginInterface.onBeforeWrite();
 				writeTransform();
 				m_pendingTransformUpdate = false;
 			}
@@ -466,6 +467,7 @@ namespace hdt
 			m_tasks.wait();
 			if (m_pendingTransformUpdate) {
 				std::lock_guard<decltype(m_lock)> l(m_lock);
+				g_pluginInterface.onBeforeWrite();
 				writeTransform();
 				m_pendingTransformUpdate = false;
 			}

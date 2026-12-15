@@ -130,6 +130,8 @@ namespace hdt
 			float m_marginMultipler;
 			float m_gravityFactor = 1.0f;
 			float m_windFactor = 1.0f;
+			float m_windTwist = 1.0f;
+			btVector3 m_angularFactor = btVector3(1, 1, 1);
 			U32 m_collisionFilter = 0;
 		};
 
@@ -191,6 +193,8 @@ namespace hdt
 			float stiffness = 0;
 			float damping = 0;
 			float equilibriumFactor = 0.5;
+			bool correctiveLimit = false;
+			int solverIterations = 0;
 		};
 
 		struct ConeTwistConstraintTemplate

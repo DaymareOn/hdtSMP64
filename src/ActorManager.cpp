@@ -288,6 +288,7 @@ namespace hdt
 	{
 		if (!m_shutdown) {
 			g_pluginInterface.onShutdown();
+			g_pluginInterface.destroyPluginSystems();
 		}
 
 		m_shutdown = true;

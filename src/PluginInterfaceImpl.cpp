@@ -2,7 +2,10 @@
 #include "ActorManager.h"
 #include "ExternalOwner.h"
 #include "PluginGrip.h"
+#include "PluginSystem.h"
 #include "dhdtPapyrusFunctions.h"
+#include "hdtDefaultBBP.h"
+#include "hdtSkyrimPhysicsWorld.h"
 
 #include <intrin.h>
 
@@ -150,4 +153,51 @@ void hdt::PluginInterfaceImpl::init(const SKSE::LoadInterface* skse)
 hdt::IGripService* hdt::PluginInterfaceImpl::getGripService()
 {
 	return &GripService::instance();
+}
+
+bool hdt::PluginInterfaceImpl::isLoading() const
+{
+	return SkyrimPhysicsWorld::get()->isLoading();
+}
+
+void hdt::PluginInterfaceImpl::addBeforeWriteListener(IBeforeWriteListener* l)
+{
+	if (l) {
+		m_beforeWriteDispatcher.AddEventSink(l);
+	}
+}
+
+void hdt::PluginInterfaceImpl::removeBeforeWriteListener(IBeforeWriteListener* l)
+{
+	if (l) {
+		m_beforeWriteDispatcher.RemoveEventSink(l);
+	}
+}
+
+hdt::IPluginSystem* hdt::PluginInterfaceImpl::createSystem(RE::NiNode* root, const SystemOptions& options)
+{
+	auto* system = createPluginSystem(root, options);
+	if (system) {
+		std::lock_guard l(m_systemsMutex);
+		m_pluginSystems.push_back(system);
+	}
+	return system;
+}
+
+void hdt::PluginInterfaceImpl::forgetPluginSystem(IPluginSystem* system)
+{
+	std::lock_guard l(m_systemsMutex);
+	std::erase(m_pluginSystems, system);
+}
+
+void hdt::PluginInterfaceImpl::destroyPluginSystems()
+{
+	std::vector<IPluginSystem*> left;
+	{
+		std::lock_guard l(m_systemsMutex);
+		left = m_pluginSystems;
+	}
+	for (auto* system : left) {
+		system->destroy();
+	}
 }

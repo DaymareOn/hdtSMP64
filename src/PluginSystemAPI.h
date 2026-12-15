@@ -1,0 +1,202 @@
+#pragma once
+
+#include "PluginTypes.h"
+
+#include <cstdint>
+
+namespace RE
+{
+	class NiNode;
+	class NiAVObject;
+	class NiTransform;
+}
+
+namespace hdt
+{
+	struct Quat
+	{
+		float x{ 0.0f };
+		float y{ 0.0f };
+		float z{ 0.0f };
+		float w{ 1.0f };
+	};
+
+	// @brief A bone's rigid body in game units: positions are the same world space as scene node translations, with no
+	// scale or origin offset, and speeds are game units per second. hdtSMP64 recentres the bodies only inside a step, so
+	// it never shows between steps, where plugins read and write.
+	struct BodyState
+	{
+		Vec3 position;
+		Quat rotation;
+		Vec3 linearVelocity;
+		Vec3 angularVelocity;
+	};
+
+	enum class ForceFieldShape : std::uint8_t
+	{
+		// Pushes away from center along the line from center to the bone (a negative impulse pulls in).
+		Radial,
+		// Pushes along axis; the distance to center only sets the falloff.
+		Directional,
+		// Pushes around axis through center, counter-clockwise seen from the tip of axis.
+		Vortex,
+		// Pushes along axis; the distance is to the segment from center to center + axis * length.
+		Capsule,
+	};
+
+	// @brief An impulse spread over one system's moving bones by distance, in the game units of BodyState.
+	struct ForceField
+	{
+		std::uint32_t size{ sizeof(ForceField) };
+		ForceFieldShape shape{ ForceFieldShape::Radial };
+		Vec3 center;
+		// Unit vector for Directional, Vortex and Capsule; normalised here, ignored for Radial.
+		Vec3 axis;
+		// Capsule only: segment length.
+		float length{ 0.0f };
+		// A bone at this distance or farther gets nothing. Must be positive.
+		float radius{ 1.0f };
+		// A bone at distance d gets (1 - d / radius) ^ falloffPower, so 1 is linear and 2 is quadratic.
+		float falloffPower{ 2.0f };
+		// Total impulse (mass times speed change) for the system, or per bone at weight 1 when normalize is false.
+		float impulse{ 0.0f };
+		// When true the total is split between bones in proportion to their weight, so coverage does not change it.
+		bool normalize{ true };
+		// When above zero, no bone's speed changes by more than this from one call.
+		float maxSpeedDelta{ 0.0f };
+		// When above zero, a bone is not pushed beyond this speed along its push direction.
+		float maxSpeedAlongPush{ 0.0f };
+	};
+
+	// @brief How a spring answers when its distance leaves [min, max]. Only a CPU-simulated system honours it.
+	enum class SpringLimitMode : std::uint8_t
+	{
+		// hdtSMP64's own behaviour for an XML spring.
+		Default,
+		// The spring drives its bones back into [min, max].
+		Corrective
+	};
+
+	struct SpringInfo
+	{
+		std::uint32_t boneA{ 0 };
+		std::uint32_t boneB{ 0 };
+		float minDistance{ 0.0f };
+		float maxDistance{ 0.0f };
+	};
+
+	struct SpringOptions
+	{
+		// Set to sizeof(SpringOptions). Lets later versions append fields.
+		std::uint32_t size{ sizeof(SpringOptions) };
+		SpringLimitMode limitMode{ SpringLimitMode::Default };
+		// Solver iterations for this spring, at most 64; 0 or less uses the world default. Applied on every call.
+		std::int32_t solverIterations{ 0 };
+	};
+
+	struct SystemOptions
+	{
+		// Set to sizeof(SystemOptions). A smaller size from an older header is accepted; later fields keep their default.
+		std::uint32_t size{ sizeof(SystemOptions) };
+		// Physics file to use; null or empty scans the root with hdtSMP64's own rules.
+		const char* physicsFile{ nullptr };
+	};
+
+	// @brief One physics system a plugin created with PluginInterface::createSystem. Bone and spring indices stay valid
+	// until destroy. An out-of-range index does nothing and returns false or zero.
+	//
+	// Where each call may be made:
+	// - Mutating calls (pinBone, pinBoneToNode, unpinBone, setBodyState, setMassScale, applyCentralImpulse, applyForceField, setAngularFactor,
+	//   setWindFactor, setSpringOptions): from a PluginBeforeWriteEvent listener, where the change reaches this frame's nodes, or from
+	//   PluginShutdownEvent. Not from PreStepEvent or PostStepEvent, which run on the simulation thread.
+	// - applyCentralForce: from a PreStepEvent listener (it accumulates until the end of that step) or
+	//   PluginBeforeWriteEvent.
+	// - Reads (bone queries, getBodyState, getInverseMass, getWindVelocity, getWindForce, getSpring, isBonePinned,
+	//   isBoneKinematic): also from PostStepEvent and PluginFrameSyncEvent listeners. Not from a PluginFrameEvent
+	//   listener, where the step may still be running.
+	// - The frame calls never go in a PluginBeforeWriteEvent listener: they take the lock that event already holds.
+	// - Frame calls (destroy, setSimulated): from a PluginFrameEvent listener on the main thread. They may block
+	//   until a running step finishes.
+	// Never call any of them from IMeshOwner::claim or IMeshClaim::release.
+	class IPluginSystem
+	{
+	public:
+		// @brief Removes the system from the world and frees it; the pointer is invalid afterwards. Call it
+		// from the PluginShutdownEvent listener at the latest: handles left at shutdown are destroyed by hdtSMP64.
+		virtual void destroy() = 0;
+
+		// @brief Takes the system out of the simulation (false) or puts it back (true). A system nobody
+		// simulates keeps its bones and springs. hdtSMP64 keeps stepping with no actor skeleton only while a plugin system
+		// is simulated.
+		virtual void setSimulated(bool simulated) = 0;
+
+		virtual std::uint32_t boneCount() const = 0;
+		// @brief Valid until destroy.
+		virtual const char* boneName(std::uint32_t index) const = 0;
+		// @brief Index of the bone with this name, or -1.
+		virtual std::int32_t findBone(const char* name) const = 0;
+		// @brief The bone's scene node, or null. The system keeps the prop root alive until destroy.
+		virtual RE::NiNode* boneNode(std::uint32_t index) const = 0;
+
+		// @brief The bone's current game-space transform as hdtSMP64 holds it, including scale.
+		virtual void getBoneTransform(std::uint32_t index, RE::NiTransform& out) const = 0;
+		virtual float getBoneScale(std::uint32_t index) const = 0;
+
+		// @brief Makes the bone kinematic: it stops simulating and follows its scene node, and nothing pushes it.
+		// Clears its forces and velocities; unpinBone gives its mass back.
+		virtual void pinBone(std::uint32_t index) = 0;
+		// @brief Like pinBone, but the bone follows anchor (a scene node the system keeps alive until unpinBone or destroy)
+		// instead of its own node, whose position hdtSMP64 then no longer updates: move it yourself if it is drawn. The bone
+		// keeps its own scale. A null anchor is the same as pinBone.
+		virtual void pinBoneToNode(std::uint32_t index, RE::NiAVObject* anchor) = 0;
+		// @brief Makes a pinned bone dynamic again. Does nothing for a bone the XML gave zero mass.
+		virtual void unpinBone(std::uint32_t index) = 0;
+		// @brief True after pinBone and before unpinBone.
+		virtual bool isBonePinned(std::uint32_t index) const = 0;
+		// @brief True for any bone that does not simulate: pinned, or zero mass in the XML.
+		virtual bool isBoneKinematic(std::uint32_t index) const = 0;
+
+		// @brief Reads the body.
+		virtual bool getBodyState(std::uint32_t index, BodyState& out) const = 0;
+		// @brief Teleports the body: sets its transform and velocities and the interpolation copies. It does
+		// not survive a loading screen: the simulation re-reads the node transforms when it resumes.
+		virtual void setBodyState(std::uint32_t index, const BodyState& state) = 0;
+		// @brief 0 for a kinematic bone.
+		virtual float getInverseMass(std::uint32_t index) const = 0;
+		// @brief Scales the bone's mass and inertia to scale times the mass it was created with (1 restores it). It is
+		// absolute, so repeating a call does not compound. Ignored for a non-finite or non-positive scale, and for a
+		// kinematic bone; the scale is clamped to [0.01, 100]. Call it from a PluginBeforeWriteEvent listener, including
+		// the first one after createSystem.
+		virtual void setMassScale(std::uint32_t index, float scale) = 0;
+		// @brief In game units, at the body's centre of mass.
+		virtual void applyCentralImpulse(std::uint32_t index, const Vec3& impulse) = 0;
+		// @brief Applies a ForceField to this system's bones that are not pinned or kinematic, as one central impulse each.
+		// Same context as applyCentralImpulse. Does nothing for a field with no positive radius.
+		virtual void applyForceField(const ForceField& field) = 0;
+		// @brief Accumulates until the end of the step; apply it in PreStepEvent.
+		virtual void applyCentralForce(std::uint32_t index, const Vec3& force) = 0;
+		// @brief Per-axis scale on the torque the body takes; (0,0,0) keeps it from starting to rotate.
+		virtual void setAngularFactor(std::uint32_t index, const Vec3& factor) = 0;
+
+		// @brief The ambient wind at the bone in game units: hdtSMP64's wind vector scaled by
+		// the bone's and system's wind factors, without gusts. The source (sky wind or another provider) is not part of
+		// the contract.
+		virtual bool getWindVelocity(std::uint32_t index, Vec3& out) const = 0;
+		// @brief Scales the wind on this bone: 0 none, 1 default.
+		virtual void setWindFactor(std::uint32_t index, float factor) = 0;
+		// @brief The linear force hdtSMP64's latest wind pass applied to the bone (torque excluded; zero when
+		// the pass did not run or skipped the bone). It describes the pass before the step, so a PreStepEvent listener
+		// sees a one-step lag. How hdtSMP64 computes it may change; do not rely on the value beyond that. False only for
+		// an out-of-range index.
+		virtual bool getWindForce(std::uint32_t index, Vec3& out) const = 0;
+
+		virtual std::uint32_t springCount() const = 0;
+		// @brief False for an out-of-range index or a spring whose bones are not in this system.
+		virtual bool getSpring(std::uint32_t index, SpringInfo& out) const = 0;
+		// @brief Replaces the spring's options.
+		virtual void setSpringOptions(std::uint32_t index, const SpringOptions& options) = 0;
+
+	protected:
+		~IPluginSystem() = default;
+	};
+}
