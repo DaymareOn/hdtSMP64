@@ -58,6 +58,30 @@ namespace hdt
 		return springs;
 	}
 
+	void SkinnedMeshSystem::projectHardLimits()
+	{
+		constexpr int kPasses = 6;
+		constexpr float kSlack = 1.015f;
+
+		if (m_hardLimitsDirty) {
+			m_hardLimitsDirty = false;
+			m_hardSprings = stiffSprings();
+			std::erase_if(m_hardSprings, [](const StiffSpringConstraint* spring) { return !spring->m_hardLimit; });
+		}
+		for (int pass = 0; pass < kPasses; ++pass) {
+			bool moved = false;
+			for (size_t i = 0; i < m_hardSprings.size(); ++i) {
+				auto* spring = m_hardSprings[pass % 2 ? m_hardSprings.size() - 1 - i : i];
+				if (spring->isEnabled()) {
+					moved |= spring->projectMaxLength(spring->m_maxDistance * kSlack);
+				}
+			}
+			if (!moved) {
+				break;
+			}
+		}
+	}
+
 	void SkinnedMeshSystem::internalUpdate()
 	{
 		HDT_ZONE("hdtSMP64::SystemInternalUpdate");

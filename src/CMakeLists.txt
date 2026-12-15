@@ -20,6 +20,7 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/hdtSkinnedMesh/hdtGeneric6DofConstraint.cpp"
 	"${SOURCE_DIR}/hdtSkinnedMesh/hdtGeneric6DofConstraint.h"
 	"${SOURCE_DIR}/hdtSkinnedMesh/hdtSkinnedMeshAlgorithm.cpp"
+	"${SOURCE_DIR}/hdtSkinnedMesh/hdtLengthLimit.h"
 	"${SOURCE_DIR}/hdtSkinnedMesh/hdtSkinnedMeshAlgorithm.h"
 	"${SOURCE_DIR}/hdtSkinnedMesh/hdtSkinnedMeshBody.cpp"
 	"${SOURCE_DIR}/hdtSkinnedMesh/hdtSkinnedMeshBody.h"

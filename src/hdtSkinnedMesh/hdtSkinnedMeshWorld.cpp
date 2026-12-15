@@ -315,6 +315,8 @@ namespace hdt
 		// (appearing more stiff or damping differently at various framerates).
 		if (remainingTimeStep > kMinStepTime)
 			stepAndTrace(remainingTimeStep);
+		for (auto& system : m_systems)
+			system->projectHardLimits();
 		clearForces();
 
 		_bodies.clear();

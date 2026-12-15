@@ -194,6 +194,7 @@ namespace hdt
 			float damping = 0;
 			float equilibriumFactor = 0.5;
 			bool correctiveLimit = false;
+			bool hardLimit = false;
 			int solverIterations = 0;
 		};
 

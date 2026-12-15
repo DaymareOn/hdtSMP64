@@ -1426,7 +1426,8 @@ namespace hdt
 				else if (name == "limit-mode") {
 					const auto mode = m_reader->readText();
 					dest.correctiveLimit = mode == "corrective";
-					if (!dest.correctiveLimit && mode != "default")
+					dest.hardLimit = mode == "hard";
+					if (!dest.correctiveLimit && !dest.hardLimit && mode != "default")
 						logger::warn("unknown limit-mode - {}", mode);
 				} else if (name == "solver-iterations")
 					dest.solverIterations = m_reader->readInt();
@@ -1519,6 +1520,7 @@ namespace hdt
 		constraint->m_damping = cinfo.damping;
 		constraint->m_equilibriumPoint = constraint->m_minDistance * cinfo.equilibriumFactor + constraint->m_maxDistance * (1 - cinfo.equilibriumFactor);
 		constraint->m_correctiveLimit = cinfo.correctiveLimit;
+		constraint->m_hardLimit = cinfo.hardLimit;
 		constraint->overrideSolverIterations(cinfo.solverIterations);
 		return constraint;
 	}

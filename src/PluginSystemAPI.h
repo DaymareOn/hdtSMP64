@@ -74,7 +74,10 @@ namespace hdt
 		// hdtSMP64's own behaviour for an XML spring.
 		Default,
 		// The spring drives its bones back into [min, max].
-		Corrective
+		Corrective,
+		// After the frame's last step the bones are moved back to within 1.5% of the maximum distance, whatever the solver left,
+		// and the speed that would pull them apart again is removed. This wins over mesh collisions. Use it for fabric.
+		Hard
 	};
 
 	struct SpringInfo

@@ -172,7 +172,8 @@ namespace hdt
 		virtual IPluginSystem* createSystem(RE::NiNode* root, const SystemOptions& options) = 0;
 
 		// @brief Revision of the XML features this build understands: 1 adds <limit-mode> and <solver-iterations> on a
-		// stiffspring-constraint; 2 adds <angular-factor> and <wind-twist> on a bone. An older build skips unknown XML tags with a warning, so a plugin whose assets need a
+		// stiffspring-constraint; 2 adds <angular-factor> and <wind-twist> on a bone; 3
+		// adds <limit-mode>hard</limit-mode>. An older build skips unknown XML tags with a warning, so a plugin whose assets need a
 		// tag compares this with the revision it requires and refuses to start, instead of running with the tag ignored.
 		virtual std::uint32_t getXmlSchemaVersion() const = 0;
 	};

@@ -1,5 +1,7 @@
 #include "hdtStiffSpringConstraint.h"
 
+#include "hdtLengthLimit.h"
+
 namespace hdt
 {
 	StiffSpringConstraint::StiffSpringConstraint(SkinnedMeshBone* a, SkinnedMeshBone* b) :
@@ -39,6 +41,34 @@ namespace hdt
 	{
 		constexpr int kMaxSolverIterations = 64;
 		setOverrideNumSolverIterations(iterations > 0 ? std::min(iterations, kMaxSolverIterations) : -1);
+	}
+
+	bool StiffSpringConstraint::projectMaxLength(float maxLength)
+	{
+		const auto end = [](const SkinnedMeshBone& bone) {
+			const btRigidBody& rig = bone.m_rig;
+			return LengthLimitEnd{ rig.getWorldTransform() * bone.m_rigToLocal.getOrigin(), rig.getLinearVelocity(),
+				rig.isStaticOrKinematicObject() ? 0.0f : rig.getInvMass() };
+		};
+		const auto change = limitLength(end(*m_boneA), end(*m_boneB), maxLength);
+		if (!change) {
+			return false;
+		}
+		const auto move = [](btRigidBody& rig, const LengthLimitChange& change) {
+			if (rig.isStaticOrKinematicObject()) {
+				return;
+			}
+			btTransform transform = rig.getWorldTransform();
+			transform.setOrigin(transform.getOrigin() + change.offset);
+			rig.setWorldTransform(transform);
+			rig.setInterpolationWorldTransform(transform);
+			const btVector3 velocity = rig.getLinearVelocity() + change.velocityChange;
+			rig.setLinearVelocity(velocity);
+			rig.setInterpolationLinearVelocity(velocity);
+		};
+		move(m_boneA->m_rig, change->a);
+		move(m_boneB->m_rig, change->b);
+		return true;
 	}
 
 	void StiffSpringConstraint::getInfo1(btConstraintInfo1* info)
