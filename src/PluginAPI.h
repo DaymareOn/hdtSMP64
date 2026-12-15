@@ -168,7 +168,8 @@ namespace hdt
 		virtual void removeBeforeWriteListener(IBeforeWriteListener*) = 0;
 
 		// @brief Builds a physics system for a prop's node tree and adds it to the world. Main thread, from a
-		// PluginFrameEvent listener. Returns null on failure. The caller owns the handle until IPluginSystem::destroy.
+		// PluginFrameEvent listener. Returns null on failure, including when 256 plugin systems already exist; create a
+		// system only while its prop is near, and destroy it when it is not. The caller owns the handle until IPluginSystem::destroy.
 		virtual IPluginSystem* createSystem(RE::NiNode* root, const SystemOptions& options) = 0;
 
 		// @brief Revision of the XML features this build understands: 1 adds <limit-mode> and <solver-iterations> on a

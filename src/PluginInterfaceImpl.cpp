@@ -176,6 +176,14 @@ void hdt::PluginInterfaceImpl::removeBeforeWriteListener(IBeforeWriteListener* l
 
 hdt::IPluginSystem* hdt::PluginInterfaceImpl::createSystem(RE::NiNode* root, const SystemOptions& options)
 {
+	constexpr std::size_t kMaxPluginSystems = 256;
+	{
+		std::lock_guard l(m_systemsMutex);
+		if (m_pluginSystems.size() >= kMaxPluginSystems) {
+			logger::warn("createSystem refused: {} plugin systems already exist", m_pluginSystems.size());
+			return nullptr;
+		}
+	}
 	auto* system = createPluginSystem(root, options);
 	if (system) {
 		std::lock_guard l(m_systemsMutex);
