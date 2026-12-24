@@ -20,6 +20,14 @@ target_compile_features(cpu_check PRIVATE cxx_std_20)
 target_compile_definitions(cpu_check PRIVATE "FSMP_BUILD=${_build}" WIN32_LEAN_AND_MEAN)
 
 if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC")
-	target_compile_options(cpu_check PRIVATE "/sdl" "/utf-8" "/Zi" "/permissive-" "/W4" "/WX" "/external:anglebrackets"
-											 "/external:W0")
+	target_compile_options(
+		cpu_check
+		PRIVATE "/sdl"
+				"/utf-8"
+				"/Zi"
+				"/permissive-"
+				"/W4"
+				"/WX"
+				"/external:anglebrackets"
+				"/external:W0")
 endif()

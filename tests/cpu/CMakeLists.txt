@@ -5,9 +5,8 @@ set(ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 
 find_package(doctest CONFIG REQUIRED)
 
-add_executable(
-	cpu_tests "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/test_cpu.cpp"
-			  "${ROOT_DIR}/src/CpuCheck/CpuFeatures.cpp" "${ROOT_DIR}/src/CpuCheck/CpuFeatures.h")
+add_executable(cpu_tests "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/test_cpu.cpp"
+						 "${ROOT_DIR}/src/CpuCheck/CpuFeatures.cpp" "${ROOT_DIR}/src/CpuCheck/CpuFeatures.h")
 
 target_compile_features(cpu_tests PRIVATE cxx_std_20)
 target_include_directories(cpu_tests PRIVATE "${ROOT_DIR}/src")
