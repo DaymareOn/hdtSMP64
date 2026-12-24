@@ -195,6 +195,9 @@ add_library("${PROJECT_NAME}" SHARED ${SOURCE_FILES} "${VERSION_HEADER}" "${CMAK
 
 target_compile_features("${PROJECT_NAME}" PRIVATE cxx_std_20)
 
+add_subdirectory(CpuCheck)
+target_link_libraries("${PROJECT_NAME}" PRIVATE cpu_check)
+
 if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC")
 	target_compile_options(
 		"${PROJECT_NAME}"
