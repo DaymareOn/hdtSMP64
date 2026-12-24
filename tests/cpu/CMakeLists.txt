@@ -21,3 +21,6 @@ endif()
 target_link_libraries(cpu_tests PRIVATE doctest::doctest)
 
 add_test(NAME cpu_tests COMMAND cpu_tests)
+
+# Loads a build of the plugin without the game. It is run by hand: load_dll.cpp explains its output.
+add_executable(load_dll "${CMAKE_CURRENT_SOURCE_DIR}/load_dll.cpp")
