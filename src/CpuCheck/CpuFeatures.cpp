@@ -6,29 +6,51 @@ namespace hdt::cpu
 {
 	namespace
 	{
-		// CPUID leaf 1, ECX
-		constexpr std::uint32_t kFma = 1u << 12;
-		constexpr std::uint32_t kSse41 = 1u << 19;
-		constexpr std::uint32_t kOsXsave = 1u << 27;
-		constexpr std::uint32_t kAvx = 1u << 28;
-		constexpr std::uint32_t kF16c = 1u << 29;
+		constexpr int kFeatureCount = static_cast<int>(Feature::Count);
 
-		// CPUID leaf 7, EBX
-		constexpr std::uint32_t kBmi1 = 1u << 3;
-		constexpr std::uint32_t kAvx2 = 1u << 5;
-		constexpr std::uint32_t kBmi2 = 1u << 8;
-		constexpr std::uint32_t kAvx512F = 1u << 16;
-		constexpr std::uint32_t kAvx512Dq = 1u << 17;
-		constexpr std::uint32_t kAvx512Cd = 1u << 28;
-		constexpr std::uint32_t kAvx512Bw = 1u << 30;
-		constexpr std::uint32_t kAvx512Vl = 1u << 31;
+		constexpr FeatureSet bit(Feature feature) noexcept
+		{
+			return 1u << static_cast<int>(feature);
+		}
 
-		// CPUID leaf 0x80000001, ECX
-		constexpr std::uint32_t kLzcnt = 1u << 5;
+		/// Where the CPU reports a feature, and the first build that needs it.
+		struct FeatureInfo
+		{
+			Feature feature;
+			const char* name;
+			std::uint32_t Registers::* field;
+			int reportBit;
+			Build firstBuild;
+		};
+
+		constexpr FeatureInfo kFeatures[] = {
+			{ Feature::Sse41, "SSE4.1", &Registers::leaf1Ecx, 19, Build::NoAvx },
+			{ Feature::Avx, "AVX", &Registers::leaf1Ecx, 28, Build::Avx },
+			{ Feature::Avx2, "AVX2", &Registers::leaf7Ebx, 5, Build::Avx2 },
+			{ Feature::Fma, "FMA", &Registers::leaf1Ecx, 12, Build::Avx2 },
+			{ Feature::F16c, "F16C", &Registers::leaf1Ecx, 29, Build::Avx2 },
+			{ Feature::Bmi1, "BMI1", &Registers::leaf7Ebx, 3, Build::Avx2 },
+			{ Feature::Bmi2, "BMI2", &Registers::leaf7Ebx, 8, Build::Avx2 },
+			{ Feature::Lzcnt, "LZCNT", &Registers::extendedLeaf1Ecx, 5, Build::Avx2 },
+			{ Feature::Avx512F, "AVX512F", &Registers::leaf7Ebx, 16, Build::Avx512 },
+			{ Feature::Avx512Dq, "AVX512DQ", &Registers::leaf7Ebx, 17, Build::Avx512 },
+			{ Feature::Avx512Cd, "AVX512CD", &Registers::leaf7Ebx, 28, Build::Avx512 },
+			{ Feature::Avx512Bw, "AVX512BW", &Registers::leaf7Ebx, 30, Build::Avx512 },
+			{ Feature::Avx512Vl, "AVX512VL", &Registers::leaf7Ebx, 31, Build::Avx512 },
+		};
+		static_assert(sizeof(kFeatures) / sizeof(kFeatures[0]) == kFeatureCount);
+
+		constexpr Build kBuildsFromMostDemanding[] = { Build::Avx512, Build::Avx2, Build::Avx, Build::NoAvx };
+
+		constexpr int kOsXsaveBit = 27;  // CPUID leaf 1, ECX
 
 		// XCR0
 		constexpr std::uint64_t kAvxState = 0x6;      // XMM and YMM
 		constexpr std::uint64_t kAvx512State = 0xE6;  // the same, plus the mask and ZMM registers
+
+		constexpr FeatureSet kAvxRegisterFeatures = bit(Feature::Avx) | bit(Feature::Avx2) | bit(Feature::Fma) | bit(Feature::F16c);
+		constexpr FeatureSet kAvx512Features = bit(Feature::Avx512F) | bit(Feature::Avx512Dq) | bit(Feature::Avx512Cd) |
+		                                       bit(Feature::Avx512Bw) | bit(Feature::Avx512Vl);
 
 		constexpr bool hasAll(std::uint64_t value, std::uint64_t bits) noexcept
 		{
@@ -38,7 +60,7 @@ namespace hdt::cpu
 
 	Registers readRegisters() noexcept
 	{
-		Registers registers;
+		Registers registers{};
 		int regs[4]{};
 
 		__cpuid(regs, 0);
@@ -59,29 +81,81 @@ namespace hdt::cpu
 		}
 
 		// XGETBV is itself an illegal instruction when Windows has not enabled it.
-		if (hasAll(registers.leaf1Ecx, kOsXsave))
+		if (hasAll(registers.leaf1Ecx, 1u << kOsXsaveBit))
 			registers.xcr0 = _xgetbv(0);
 
 		return registers;
 	}
 
-	Build bestBuild(const Registers& registers) noexcept
+	void readName(char (&name)[kNameSize]) noexcept
 	{
-		if (!hasAll(registers.leaf1Ecx, kSse41))
-			return Build::None;
+		name[0] = '\0';
+		int regs[4]{};
+		__cpuid(regs, static_cast<int>(0x80000000u));
+		if (static_cast<std::uint32_t>(regs[0]) < 0x80000004u)
+			return;
 
-		if (!hasAll(registers.leaf1Ecx, kOsXsave | kAvx) || !hasAll(registers.xcr0, kAvxState))
-			return Build::NoAvx;
+		for (int part = 0; part < 3; ++part) {
+			__cpuid(regs, static_cast<int>(0x80000002u) + part);
+			__movsb(reinterpret_cast<unsigned char*>(name) + part * sizeof(regs), reinterpret_cast<const unsigned char*>(regs), sizeof(regs));
+		}
+		name[kNameSize - 1] = '\0';
+	}
 
-		if (!hasAll(registers.leaf1Ecx, kFma | kF16c) || !hasAll(registers.leaf7Ebx, kAvx2 | kBmi1 | kBmi2) ||
-			!hasAll(registers.extendedLeaf1Ecx, kLzcnt))
-			return Build::Avx;
+	/// Reads the bit of each feature, then drops the ones whose registers Windows does not save: their instructions fail
+	/// even on a CPU that has them.
+	FeatureSet reportedFeatures(const Registers& registers) noexcept
+	{
+		FeatureSet reported = 0;
+		for (const auto& info : kFeatures)
+			if ((registers.*info.field >> info.reportBit) & 1u)
+				reported |= bit(info.feature);
 
-		if (!hasAll(registers.leaf7Ebx, kAvx512F | kAvx512Dq | kAvx512Cd | kAvx512Bw | kAvx512Vl) ||
-			!hasAll(registers.xcr0, kAvx512State))
-			return Build::Avx2;
+		const std::uint64_t savedStates = hasAll(registers.leaf1Ecx, 1u << kOsXsaveBit) ? registers.xcr0 : 0;
+		if (!hasAll(savedStates, kAvxState))
+			reported &= ~kAvxRegisterFeatures;
+		if (!hasAll(savedStates, kAvx512State))
+			reported &= ~kAvx512Features;
+		return reported;
+	}
 
-		return Build::Avx512;
+	Support testFeatures(FeatureSet reported, Build loaded, bool (*run)(Feature) noexcept) noexcept
+	{
+		Support support{ reported, reported | neededBy(loaded), 0 };
+		for (const auto& info : kFeatures)
+			if (has(support.tested, info.feature) && run(info.feature))
+				support.working |= bit(info.feature);
+		return support;
+	}
+
+	FeatureSet neededBy(Build build) noexcept
+	{
+		FeatureSet needed = 0;
+		for (const auto& info : kFeatures)
+			if (info.firstBuild <= build)
+				needed |= bit(info.feature);
+		return needed;
+	}
+
+	Build bestBuild(FeatureSet working) noexcept
+	{
+		for (auto build : kBuildsFromMostDemanding)
+			if (hasAll(working, neededBy(build)))
+				return build;
+		return Build::None;
+	}
+
+	bool has(FeatureSet set, Feature feature) noexcept
+	{
+		return hasAll(set, bit(feature));
+	}
+
+	const char* name(Feature feature) noexcept
+	{
+		for (const auto& info : kFeatures)
+			if (info.feature == feature)
+				return info.name;
+		return "";
 	}
 
 	const char* installerOption(Build build) noexcept

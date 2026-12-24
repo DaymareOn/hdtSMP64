@@ -15,7 +15,7 @@ else()
 endif()
 string(REGEX REPLACE "/arch:[^ ]+" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 
-add_library(cpu_check OBJECT CpuFeatures.h CpuFeatures.cpp LoadGuard.cpp)
+add_library(cpu_check OBJECT CpuFeatures.h CpuFeatures.cpp CpuProbes.cpp LoadGuard.cpp)
 target_compile_features(cpu_check PRIVATE cxx_std_20)
 target_compile_definitions(cpu_check PRIVATE "FSMP_BUILD=${_build}" WIN32_LEAN_AND_MEAN)
 

@@ -1,4 +1,4 @@
-#include "CpuCheck/CpuFeatures.h"
+#include "CpuCheck/CpuReport.h"
 
 #include <doctest/doctest.h>
 
@@ -6,9 +6,15 @@
 #include <sstream>
 #include <string>
 
-using hdt::cpu::bestBuild;
 using hdt::cpu::Build;
+using hdt::cpu::describe;
+using hdt::cpu::Feature;
+using hdt::cpu::FeatureSet;
+using hdt::cpu::has;
 using hdt::cpu::Registers;
+using hdt::cpu::reportedFeatures;
+using hdt::cpu::Support;
+using hdt::cpu::testFeatures;
 
 namespace
 {
@@ -24,6 +30,16 @@ namespace
 		registers.*field &= ~(1u << bit);
 		return registers;
 	}
+
+	/// The best build when every reported instruction set works.
+	Build bestBuild(const Registers& registers)
+	{
+		return hdt::cpu::bestBuild(reportedFeatures(registers));
+	}
+
+	bool everythingRuns(Feature) noexcept { return true; }
+	bool nothingRuns(Feature) noexcept { return false; }
+	bool allButBmi2Runs(Feature feature) noexcept { return feature != Feature::Bmi2; }
 
 	std::string readInstallerConfig()
 	{
@@ -85,4 +101,63 @@ TEST_CASE("the message names options that the installer offers")
 		CHECK_FALSE(option.empty());
 		CHECK(config.find("<plugin name=\"" + option + "\">") != std::string::npos);
 	}
+}
+
+TEST_CASE("a reported instruction set that fails its test rules out the builds that need it")
+{
+	const auto support = testFeatures(reportedFeatures(kSkylakeX), Build::Avx512, allButBmi2Runs);
+	CHECK(has(support.reported, Feature::Bmi2));
+	CHECK_FALSE(has(support.working, Feature::Bmi2));
+	CHECK(hdt::cpu::bestBuild(support.working) == Build::Avx);
+}
+
+TEST_CASE("an instruction set that works without being reported is accepted when the loaded build needs it")
+{
+	const auto reported = reportedFeatures(kNehalem);
+	CHECK(hdt::cpu::bestBuild(testFeatures(reported, Build::Avx, everythingRuns).working) == Build::Avx);
+	CHECK(hdt::cpu::bestBuild(testFeatures(reported, Build::Avx, nothingRuns).working) == Build::None);
+}
+
+TEST_CASE("an instruction set that is neither reported nor needed is not tested")
+{
+	const auto support = testFeatures(reportedFeatures(kSandyBridge), Build::NoAvx, everythingRuns);
+	CHECK(has(support.tested, Feature::Avx));
+	CHECK_FALSE(has(support.tested, Feature::Avx2));
+	CHECK_FALSE(has(support.working, Feature::Avx512F));
+}
+
+TEST_CASE("on this computer, what is reported runs, and AVX-512 does not run when Windows does not save its registers")
+{
+	const auto registers = hdt::cpu::readRegisters();
+	const auto reported = reportedFeatures(registers);
+	const bool avx512RegistersSaved = (registers.xcr0 & 0xE0) == 0xE0;
+	for (int i = 0; i < static_cast<int>(Feature::Count); ++i) {
+		const auto feature = static_cast<Feature>(i);
+		CAPTURE(hdt::cpu::name(feature));
+		if (has(reported, feature))
+			CHECK(hdt::cpu::runs(feature));
+		else if (feature >= Feature::Avx512F && !avx512RegistersSaved)
+			CHECK_FALSE(hdt::cpu::runs(feature));
+	}
+}
+
+TEST_CASE("the log says what works, what is missing and which versions can run")
+{
+	const auto lines = describe("Some CPU", testFeatures(reportedFeatures(kHaswell), Build::Avx, everythingRuns), Build::Avx);
+	REQUIRE(lines.size() == 6);
+	CHECK(lines[0] == "CPU: Some CPU");
+	CHECK(lines[1] == "SSE4.1: yes. Tested and working: SSE4.1.");
+	CHECK(lines[2] == "AVX: yes. Tested and working: AVX.");
+	CHECK(lines[3] == "AVX2: yes. Tested and working: AVX2, FMA, F16C, BMI1, BMI2, LZCNT.");
+	CHECK(lines[4] == "AVX512: no. Not reported by the CPU or Windows: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL.");
+	CHECK(lines[5] == "Version of FSMP loaded: AVX (recommended). Versions this computer can run: No AVX, AVX (recommended), AVX2.");
+}
+
+TEST_CASE("the log shows a difference between what is reported and what works")
+{
+	const auto failing = describe("", testFeatures(reportedFeatures(kHaswell), Build::Avx, allButBmi2Runs), Build::Avx);
+	CHECK(failing[3] == "AVX2: no. Tested and working: AVX2, FMA, F16C, BMI1, LZCNT. Reported, but the test failed: BMI2.");
+
+	const auto hidden = describe("", testFeatures(reportedFeatures(kNehalem), Build::Avx, everythingRuns), Build::Avx);
+	CHECK(hidden[2] == "AVX: yes. Working, although the CPU or Windows doesn't report it: AVX.");
 }

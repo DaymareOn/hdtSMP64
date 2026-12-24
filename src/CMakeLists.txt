@@ -141,6 +141,8 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/Validator/Utils/hdtNiflyShapeAudit.cpp"
 	"${SOURCE_DIR}/Validator/Utils/hdtNiflyShapeAudit.h"
 	"${SOURCE_DIR}/Validator/Utils/hdtValidatorFamily.h"
+	"${SOURCE_DIR}/CpuCheck/CpuReport.cpp"
+	"${SOURCE_DIR}/CpuCheck/CpuReport.h"
 	"${SOURCE_DIR}/main.h"
 	"${SOURCE_DIR}/main.cpp"
 	"${SOURCE_DIR}/PCH.h")

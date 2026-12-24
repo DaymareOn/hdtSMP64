@@ -1,4 +1,4 @@
-# cpu_tests - doctest unit suite for the choice of build from the CPU features (src/CpuCheck). Built only when
+# cpu_tests - doctest unit suite for the CPU check and its report in the log (src/CpuCheck). Built only when
 # BUILD_CPU_TESTS is ON (a dev/CI tool, never packaged).
 
 set(ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../..")
@@ -6,7 +6,9 @@ set(ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 find_package(doctest CONFIG REQUIRED)
 
 add_executable(cpu_tests "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/test_cpu.cpp"
-						 "${ROOT_DIR}/src/CpuCheck/CpuFeatures.cpp" "${ROOT_DIR}/src/CpuCheck/CpuFeatures.h")
+						 "${ROOT_DIR}/src/CpuCheck/CpuFeatures.cpp" "${ROOT_DIR}/src/CpuCheck/CpuFeatures.h"
+						 "${ROOT_DIR}/src/CpuCheck/CpuProbes.cpp" "${ROOT_DIR}/src/CpuCheck/CpuReport.cpp"
+						 "${ROOT_DIR}/src/CpuCheck/CpuReport.h")
 
 target_compile_features(cpu_tests PRIVATE cxx_std_20)
 target_include_directories(cpu_tests PRIVATE "${ROOT_DIR}/src")
