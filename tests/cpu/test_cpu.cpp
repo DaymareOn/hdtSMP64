@@ -63,7 +63,9 @@ TEST_CASE("registers that Windows does not save rule out the builds that use the
 
 TEST_CASE("one missing instruction set is enough to rule out a build")
 {
-	for (int bit : { 12, 29 })  // FMA, F16C
+	CHECK(bestBuild(without(kSkylakeX, &Registers::leaf1Ecx, 19)) == Build::None);   // SSE 4.1
+	CHECK(bestBuild(without(kSkylakeX, &Registers::leaf1Ecx, 28)) == Build::NoAvx);  // AVX
+	for (int bit : { 12, 29 })                                                       // FMA, F16C
 		CHECK(bestBuild(without(kSkylakeX, &Registers::leaf1Ecx, bit)) == Build::Avx);
 	for (int bit : { 3, 5, 8 })  // BMI1, AVX2, BMI2
 		CHECK(bestBuild(without(kSkylakeX, &Registers::leaf7Ebx, bit)) == Build::Avx);
