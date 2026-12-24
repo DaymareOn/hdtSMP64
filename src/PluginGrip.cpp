@@ -132,11 +132,13 @@ namespace hdt
 			for (std::size_t i = 0; i < bones.size(); ++i) {
 				const auto& chain = system->m_gripBones[i];
 				auto& bone = bones[i];
-				if (chain.parent < 0 || chain.root < 0 || bone->m_rig.isStaticOrKinematicObject()) {
+				const bool chained = chain.parent >= 0 && chain.root >= 0;
+				// Cloth rigs often hang every bone straight off the prop root, so a plugin bone outside a chain is listed too.
+				if ((!chained && *system->m_gripKind != StrandKind::Plugin) || bone->m_rig.isStaticOrKinematicObject()) {
 					continue;
 				}
 				const btVector3 end = bone->m_rig.getWorldTransform().getOrigin();
-				const btVector3 start = bones[chain.parent]->m_rig.getWorldTransform().getOrigin();
+				const btVector3 start = chained ? bones[chain.parent]->m_rig.getWorldTransform().getOrigin() : end;
 				const float distance = distanceToSegment(point, start, end);
 				if (distance > radius) {
 					continue;
@@ -146,14 +148,17 @@ namespace hdt
 				f.segment.system = system->m_gripId;
 				f.segment.generation = 1;
 				f.segment.bone = static_cast<std::uint32_t>(i);
-				f.segment.strand = static_cast<std::uint32_t>(chain.top);
+				f.segment.strand = static_cast<std::uint32_t>(chained ? chain.top : i);
 				f.segment.kind = *system->m_gripKind;
 				f.segment.start = fromBt(start);
 				f.segment.end = fromBt(end);
-				const float rootRest = system->m_gripBones[chain.root].restLength;
-				f.segment.restLengthStart = std::max(0.0f, system->m_gripBones[chain.parent].restLength - rootRest);
-				f.segment.restLengthEnd = std::max(0.0f, chain.restLength - rootRest);
-				f.segment.root = fromBt(bones[chain.root]->m_rig.getWorldTransform().getOrigin());
+				f.segment.root = fromBt(end);
+				if (chained) {
+					const float rootRest = system->m_gripBones[chain.root].restLength;
+					f.segment.restLengthStart = std::max(0.0f, system->m_gripBones[chain.parent].restLength - rootRest);
+					f.segment.restLengthEnd = std::max(0.0f, chain.restLength - rootRest);
+					f.segment.root = fromBt(bones[chain.root]->m_rig.getWorldTransform().getOrigin());
+				}
 				f.segment.owner = owner;
 				found.push_back(f);
 			}

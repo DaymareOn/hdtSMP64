@@ -17,7 +17,7 @@ namespace hdt
 	class PluginSystem final : public IPluginSystem
 	{
 	public:
-		PluginSystem(RE::NiPointer<RE::NiNode> root, std::string physicsFile);
+		PluginSystem(RE::NiPointer<RE::NiNode> root, std::string physicsFile, std::uint64_t gripFlags);
 
 		void destroy() override;
 		void setSimulated(bool simulated) override;
@@ -65,6 +65,7 @@ namespace hdt
 		RE::BSTSmartPointer<SkyrimSystem> m_system;
 		RE::NiPointer<RE::NiNode> m_root;
 		std::string m_physicsFile;
+		std::uint64_t m_gripFlags;
 		bool m_simulated = false;
 		std::vector<StiffSpringConstraint*> m_springs;
 		std::vector<std::uint8_t> m_pinned;

@@ -157,7 +157,8 @@ namespace hdt
 
 		// ---- 2.3.0 ----
 
-		// @brief The service a grip layer uses to find and hold strands of actor hair and armor. Valid until shutdown.
+		// @brief The service a grip layer uses to find and hold strands of hair, armor and kGripBones plugin systems. Valid until
+		// shutdown.
 		virtual IGripService* getGripService() = 0;
 
 		// @brief True while a loading screen suspends hdtSMP64's simulation.

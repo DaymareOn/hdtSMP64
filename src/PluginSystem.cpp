@@ -29,8 +29,8 @@ namespace hdt
 		}
 	}
 
-	PluginSystem::PluginSystem(RE::NiPointer<RE::NiNode> root, std::string physicsFile) :
-		m_root(std::move(root)), m_physicsFile(std::move(physicsFile))
+	PluginSystem::PluginSystem(RE::NiPointer<RE::NiNode> root, std::string physicsFile, std::uint64_t gripFlags) :
+		m_root(std::move(root)), m_physicsFile(std::move(physicsFile)), m_gripFlags(gripFlags)
 	{}
 
 	bool PluginSystem::build()
@@ -56,6 +56,9 @@ namespace hdt
 		for (auto* spring : m_springs) {
 			spring->m_scaleA = spring->m_boneA->m_currentTransform.getScale();
 			spring->m_scaleB = spring->m_boneB->m_currentTransform.getScale();
+		}
+		if (m_gripFlags & kGripBones) {
+			m_system->m_gripKind = StrandKind::Plugin;
 		}
 		m_pinned.assign(m_system->getBones().size(), 0);
 		m_pinnedBodies.assign(m_system->getBones().size(), {});
@@ -385,7 +388,7 @@ namespace hdt
 		if (!root || !readSized(options, accepted)) {
 			return nullptr;
 		}
-		auto* result = new PluginSystem(RE::NiPointer<RE::NiNode>(root), accepted.physicsFile ? accepted.physicsFile : "");
+		auto* result = new PluginSystem(RE::NiPointer<RE::NiNode>(root), accepted.physicsFile ? accepted.physicsFile : "", accepted.gripFlags);
 		if (!result->build()) {
 			result->destroy();
 			return nullptr;

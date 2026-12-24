@@ -97,12 +97,18 @@ namespace hdt
 		std::int32_t solverIterations{ 0 };
 	};
 
+	// Bits of SystemOptions::gripFlags.
+	inline constexpr std::uint64_t kGripBones = 1ull << 0;  // IGripService lists and holds this system's moving bones
+
 	struct SystemOptions
 	{
 		// Set to sizeof(SystemOptions). A smaller size from an older header is accepted; later fields keep their default.
 		std::uint32_t size{ sizeof(SystemOptions) };
 		// Physics file to use; null or empty scans the root with hdtSMP64's own rules.
 		const char* physicsFile{ nullptr };
+		// kGrip* bits; unknown bits are ignored. 0 keeps IGripService away. 64 bits wide so that the struct has no padding at
+		// its end, where a later field would read what an older header left unset.
+		std::uint64_t gripFlags{ 0 };
 	};
 
 	// @brief One physics system a plugin created with PluginInterface::createSystem. Bone and spring indices stay valid
