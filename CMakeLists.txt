@@ -11,6 +11,11 @@ set(PROJECT_BUILD_INFO
 	""
 	CACHE STRING "Pre-release build info injected by CI (e.g. dev-abc1234)")
 
+# CI stamps the release version into project() itself; a local build takes it from the tags in its history.
+if(NOT DEFINED ENV{GITHUB_ACTIONS})
+	include("${PROJECT_SOURCE_DIR}/cmake/local_version.cmake")
+endif()
+
 if("${PROJECT_SOURCE_DIR}" STREQUAL "${PROJECT_BINARY_DIR}")
 	message(FATAL_ERROR "in-source builds are not allowed")
 endif()
