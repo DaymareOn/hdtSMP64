@@ -155,6 +155,15 @@ TEST_CASE("the log says, for each version, what it needs, what is missing and wh
 	CHECK(lines[5] == "FSMP version loaded: \"AVX (recommended)\".");
 }
 
+TEST_CASE("the log of a version also names what is missing from the less demanding versions")
+{
+	const auto lines = describe("", testFeatures(reportedFeatures(kSandyBridge), Build::Avx, everythingRuns), Build::Avx);
+	CHECK(lines[4] ==
+		  "FSMP \"AVX512\": this computer can't run it. It also needs: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL. "
+		  "Missing, because the CPU or Windows doesn't report it: AVX2, FMA, F16C, BMI1, BMI2, LZCNT, "
+		  "AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL.");
+}
+
 TEST_CASE("the log shows a difference between what is reported and what works")
 {
 	const auto failing = describe("", testFeatures(reportedFeatures(kSkylakeX), Build::Avx, allButBmi2Runs), Build::Avx);
