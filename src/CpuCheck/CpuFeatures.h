@@ -17,8 +17,10 @@ namespace hdt::cpu
 		Avx512
 	};
 
-	/// The instruction sets the compiler may use in at least one build. AVX-512 is a family: a CPU can have some of its
-	/// parts without the others.
+	/// The instruction sets that at least one build runs, found by disassembling the DLLs. /arch allows the compiler more
+	/// of them: add one here when a build starts to run it. Two are in the DLLs without being needed: LZCNT, which the
+	/// C++ library runs only after checking the CPU itself, and AVX512BW, which pugixml uses only to write XML in another
+	/// encoding than UTF-8. AVX-512 is a family: a CPU can have some of its parts without the others.
 	enum class Feature
 	{
 		Sse41,
@@ -28,11 +30,8 @@ namespace hdt::cpu
 		F16c,
 		Bmi1,
 		Bmi2,
-		Lzcnt,
 		Avx512F,
 		Avx512Dq,
-		Avx512Cd,
-		Avx512Bw,
 		Avx512Vl,
 		Count
 	};
@@ -45,7 +44,6 @@ namespace hdt::cpu
 	{
 		std::uint32_t leaf1Ecx;
 		std::uint32_t leaf7Ebx;
-		std::uint32_t extendedLeaf1Ecx;
 		std::uint64_t xcr0;  // the register states Windows saves when it switches threads
 	};
 

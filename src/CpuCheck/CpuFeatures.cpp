@@ -31,11 +31,8 @@ namespace hdt::cpu
 			{ Feature::F16c, "F16C", &Registers::leaf1Ecx, 29, Build::Avx2 },
 			{ Feature::Bmi1, "BMI1", &Registers::leaf7Ebx, 3, Build::Avx2 },
 			{ Feature::Bmi2, "BMI2", &Registers::leaf7Ebx, 8, Build::Avx2 },
-			{ Feature::Lzcnt, "LZCNT", &Registers::extendedLeaf1Ecx, 5, Build::Avx2 },
 			{ Feature::Avx512F, "AVX512F", &Registers::leaf7Ebx, 16, Build::Avx512 },
 			{ Feature::Avx512Dq, "AVX512DQ", &Registers::leaf7Ebx, 17, Build::Avx512 },
-			{ Feature::Avx512Cd, "AVX512CD", &Registers::leaf7Ebx, 28, Build::Avx512 },
-			{ Feature::Avx512Bw, "AVX512BW", &Registers::leaf7Ebx, 30, Build::Avx512 },
 			{ Feature::Avx512Vl, "AVX512VL", &Registers::leaf7Ebx, 31, Build::Avx512 },
 		};
 		static_assert(sizeof(kFeatures) / sizeof(kFeatures[0]) == kFeatureCount);
@@ -49,8 +46,7 @@ namespace hdt::cpu
 		constexpr std::uint64_t kAvx512State = 0xE6;  // the same, plus the mask and ZMM registers
 
 		constexpr FeatureSet kAvxRegisterFeatures = bit(Feature::Avx) | bit(Feature::Avx2) | bit(Feature::Fma) | bit(Feature::F16c);
-		constexpr FeatureSet kAvx512Features = bit(Feature::Avx512F) | bit(Feature::Avx512Dq) | bit(Feature::Avx512Cd) |
-		                                       bit(Feature::Avx512Bw) | bit(Feature::Avx512Vl);
+		constexpr FeatureSet kAvx512Features = bit(Feature::Avx512F) | bit(Feature::Avx512Dq) | bit(Feature::Avx512Vl);
 
 		constexpr bool hasAll(std::uint64_t value, std::uint64_t bits) noexcept
 		{
@@ -72,12 +68,6 @@ namespace hdt::cpu
 		if (maxLeaf >= 7) {
 			__cpuidex(regs, 7, 0);
 			registers.leaf7Ebx = static_cast<std::uint32_t>(regs[1]);
-		}
-
-		__cpuid(regs, static_cast<int>(0x80000000u));
-		if (static_cast<std::uint32_t>(regs[0]) >= 0x80000001u) {
-			__cpuid(regs, static_cast<int>(0x80000001u));
-			registers.extendedLeaf1Ecx = static_cast<std::uint32_t>(regs[2]);
 		}
 
 		// XGETBV is itself an illegal instruction when Windows has not enabled it.

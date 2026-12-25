@@ -4,8 +4,7 @@
 #include <intrin.h>
 
 // Each probe runs instructions of one set that the builds of FSMP contain, on data the compiler cannot see through, and
-// checks the result. The result matters: a CPU without LZCNT or TZCNT does not refuse them, it runs an older instruction
-// that gives another number.
+// checks the result.
 namespace hdt::cpu
 {
 	namespace
@@ -53,17 +52,12 @@ namespace hdt::cpu
 
 		__declspec(noinline) bool probeBmi1() noexcept
 		{
-			return _andn_u32(static_cast<unsigned>(g_one), 3u) == 2u && _tzcnt_u32(static_cast<unsigned>(g_zero)) == 32u;
+			return _andn_u32(static_cast<unsigned>(g_one), 3u) == 2u;
 		}
 
 		__declspec(noinline) bool probeBmi2() noexcept
 		{
 			return _bzhi_u32(0xFFu * static_cast<unsigned>(g_one), 4u) == 0xFu;
-		}
-
-		__declspec(noinline) bool probeLzcnt() noexcept
-		{
-			return __lzcnt(static_cast<unsigned>(g_one)) == 31u;
 		}
 
 		__declspec(noinline) bool probeAvx512F() noexcept
@@ -79,22 +73,6 @@ namespace hdt::cpu
 		{
 			constexpr int kPositiveZero = 0x02;
 			return _mm_fpclass_ss_mask(_mm_set_ss(static_cast<float>(g_zero)), kPositiveZero) == 1;
-		}
-
-		__declspec(noinline) bool probeAvx512Cd() noexcept
-		{
-			const __m512i leadingZeros = _mm512_lzcnt_epi32(_mm512_set1_epi32(g_one));
-			const int first = _mm_cvtsi128_si32(_mm512_castsi512_si128(leadingZeros));
-			_mm256_zeroupper();
-			return first == 31;
-		}
-
-		__declspec(noinline) bool probeAvx512Bw() noexcept
-		{
-			const __m512i ones = _mm512_set1_epi8(static_cast<char>(g_one));
-			const __mmask64 equal = _mm512_cmpeq_epi8_mask(_mm512_add_epi8(ones, ones), _mm512_set1_epi8(2));
-			_mm256_zeroupper();
-			return equal == ~__mmask64{ 0 };
 		}
 
 		__declspec(noinline) bool probeAvx512Vl() noexcept
@@ -123,16 +101,10 @@ namespace hdt::cpu
 				return probeBmi1();
 			case Feature::Bmi2:
 				return probeBmi2();
-			case Feature::Lzcnt:
-				return probeLzcnt();
 			case Feature::Avx512F:
 				return probeAvx512F();
 			case Feature::Avx512Dq:
 				return probeAvx512Dq();
-			case Feature::Avx512Cd:
-				return probeAvx512Cd();
-			case Feature::Avx512Bw:
-				return probeAvx512Bw();
 			case Feature::Avx512Vl:
 				return probeAvx512Vl();
 			case Feature::Count:

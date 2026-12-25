@@ -19,11 +19,11 @@ using hdt::cpu::testFeatures;
 namespace
 {
 	// What CPUs of these generations report, written as raw numbers so that a wrong bit in the code shows.
-	constexpr Registers kPhenomII{ 0x00802009, 0, 0x000037FF, 0 };              // no SSE 4.1
-	constexpr Registers kNehalem{ 0x009CE3BD, 0, 0x00000001, 0 };               // SSE 4.2, no AVX
-	constexpr Registers kSandyBridge{ 0x1FBAE3BF, 0, 0x00000001, 0x7 };         // AVX
-	constexpr Registers kHaswell{ 0x7FFAFBFF, 0x000027AB, 0x00000021, 0x7 };    // AVX2
-	constexpr Registers kSkylakeX{ 0x7FFEFBFF, 0xD39FFFFB, 0x00000121, 0xE7 };  // AVX-512
+	constexpr Registers kPhenomII{ 0x00802009, 0, 0 };              // no SSE 4.1
+	constexpr Registers kNehalem{ 0x009CE3BD, 0, 0 };               // SSE 4.2, no AVX
+	constexpr Registers kSandyBridge{ 0x1FBAE3BF, 0, 0x7 };         // AVX
+	constexpr Registers kHaswell{ 0x7FFAFBFF, 0x000027AB, 0x7 };    // AVX2
+	constexpr Registers kSkylakeX{ 0x7FFEFBFF, 0xD39FFFFB, 0xE7 };  // AVX-512
 
 	Registers without(Registers registers, std::uint32_t Registers::* field, int bit)
 	{
@@ -85,9 +85,14 @@ TEST_CASE("one missing instruction set is enough to rule out a build")
 		CHECK(bestBuild(without(kSkylakeX, &Registers::leaf1Ecx, bit)) == Build::Avx);
 	for (int bit : { 3, 5, 8 })  // BMI1, AVX2, BMI2
 		CHECK(bestBuild(without(kSkylakeX, &Registers::leaf7Ebx, bit)) == Build::Avx);
-	CHECK(bestBuild(without(kSkylakeX, &Registers::extendedLeaf1Ecx, 5)) == Build::Avx);  // LZCNT
-	for (int bit : { 16, 17, 28, 30, 31 })                                                // AVX-512 F, DQ, CD, BW, VL
+	for (int bit : { 16, 17, 31 })  // AVX-512 F, DQ, VL
 		CHECK(bestBuild(without(kSkylakeX, &Registers::leaf7Ebx, bit)) == Build::Avx2);
+}
+
+TEST_CASE("an instruction set that no build needs is not required")
+{
+	for (int bit : { 28, 30 })  // AVX-512 CD, BW
+		CHECK(bestBuild(without(kSkylakeX, &Registers::leaf7Ebx, bit)) == Build::Avx512);
 }
 
 TEST_CASE("the message names options that the installer offers")
@@ -148,10 +153,10 @@ TEST_CASE("the log says, for each version, what it needs, what is missing and wh
 	CHECK(lines[0] == "CPU: Some CPU");
 	CHECK(lines[1] == "FSMP \"No AVX\": this computer can run it. It needs: SSE4.1.");
 	CHECK(lines[2] == "FSMP \"AVX (recommended)\": this computer can run it. It also needs: AVX.");
-	CHECK(lines[3] == "FSMP \"AVX2\": this computer can run it. It also needs: AVX2, FMA, F16C, BMI1, BMI2, LZCNT.");
+	CHECK(lines[3] == "FSMP \"AVX2\": this computer can run it. It also needs: AVX2, FMA, F16C, BMI1, BMI2.");
 	CHECK(lines[4] ==
-		  "FSMP \"AVX512\": this computer can't run it. It also needs: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL. "
-		  "Missing, because the CPU or Windows doesn't report it: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL.");
+		  "FSMP \"AVX512\": this computer can't run it. It also needs: AVX512F, AVX512DQ, AVX512VL. "
+		  "Missing, because the CPU or Windows doesn't report it: AVX512F, AVX512DQ, AVX512VL.");
 	CHECK(lines[5] == "FSMP version loaded: \"AVX (recommended)\".");
 }
 
@@ -159,19 +164,19 @@ TEST_CASE("the log of a version also names what is missing from the less demandi
 {
 	const auto lines = describe("", testFeatures(reportedFeatures(kSandyBridge), Build::Avx, everythingRuns), Build::Avx);
 	CHECK(lines[4] ==
-		  "FSMP \"AVX512\": this computer can't run it. It also needs: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL. "
-		  "Missing, because the CPU or Windows doesn't report it: AVX2, FMA, F16C, BMI1, BMI2, LZCNT, "
-		  "AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL.");
+		  "FSMP \"AVX512\": this computer can't run it. It also needs: AVX512F, AVX512DQ, AVX512VL. "
+		  "Missing, because the CPU or Windows doesn't report it: AVX2, FMA, F16C, BMI1, BMI2, "
+		  "AVX512F, AVX512DQ, AVX512VL.");
 }
 
 TEST_CASE("the log shows a difference between what is reported and what works")
 {
 	const auto failing = describe("", testFeatures(reportedFeatures(kSkylakeX), Build::Avx, allButBmi2Runs), Build::Avx);
 	CHECK(failing[3] ==
-		  "FSMP \"AVX2\": this computer can't run it. It also needs: AVX2, FMA, F16C, BMI1, BMI2, LZCNT. "
+		  "FSMP \"AVX2\": this computer can't run it. It also needs: AVX2, FMA, F16C, BMI1, BMI2. "
 		  "Missing, because it is reported but its test failed: BMI2.");
 	CHECK(failing[4] ==
-		  "FSMP \"AVX512\": this computer can't run it. It also needs: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL. "
+		  "FSMP \"AVX512\": this computer can't run it. It also needs: AVX512F, AVX512DQ, AVX512VL. "
 		  "Missing, because it is reported but its test failed: BMI2.");
 
 	const auto hidden = describe("", testFeatures(reportedFeatures(kNehalem), Build::Avx, everythingRuns), Build::Avx);
