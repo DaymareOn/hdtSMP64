@@ -125,6 +125,7 @@ namespace hdt
 				// at the cost of additional simulations.
 				const auto remainingTimeStep = std::min(m_accumulatedInterval, tick * m_maxSubSteps);
 
+				m_frameTick = tick;
 				readTransform(remainingTimeStep);
 
 				m_resetPc -= m_resetPc > 0;
