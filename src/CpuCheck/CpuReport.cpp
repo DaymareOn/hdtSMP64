@@ -4,19 +4,7 @@ namespace hdt::cpu
 {
 	namespace
 	{
-		struct Family
-		{
-			const char* name;
-			Build firstBuild;
-			Build previousBuild;
-		};
-
-		constexpr Family kFamilies[] = {
-			{ "SSE4.1", Build::NoAvx, Build::None },
-			{ "AVX", Build::Avx, Build::NoAvx },
-			{ "AVX2", Build::Avx2, Build::Avx },
-			{ "AVX512", Build::Avx512, Build::Avx2 },
-		};
+		constexpr Build kBuilds[] = { Build::NoAvx, Build::Avx, Build::Avx2, Build::Avx512 };
 
 		std::string names(FeatureSet set)
 		{
@@ -32,20 +20,22 @@ namespace hdt::cpu
 			return list;
 		}
 
-		std::string describeFamily(const Family& family, const Support& support)
+		/// Lists what is missing from everything the build needs, so a build whose own instruction sets work still shows
+		/// what it lacks from the less demanding ones.
+		std::string describeBuild(Build build, FeatureSet ownNeeds, const Support& support)
 		{
-			const auto parts = neededBy(family.firstBuild) & ~neededBy(family.previousBuild);
-			const auto working = parts & support.working;
+			const auto needed = neededBy(build);
+			const bool runs = build <= bestBuild(support.working);
 
-			std::string line = std::string(family.name) + (working == parts ? ": yes." : ": no.");
+			std::string line = std::string("FSMP \"") + installerOption(build) + "\": this computer " + (runs ? "can" : "can't") + " run it.";
 			const auto add = [&line](const char* title, FeatureSet set) {
 				if (set != 0)
 					line += std::string(" ") + title + ": " + names(set) + ".";
 			};
-			add("Tested and working", working & support.reported);
-			add("Working, although the CPU or Windows doesn't report it", working & ~support.reported);
-			add("Reported, but the test failed", parts & support.reported & ~support.working);
-			add("Not reported by the CPU or Windows", parts & ~support.reported & ~support.working);
+			add(build == Build::NoAvx ? "It needs" : "It also needs", ownNeeds);
+			add("Missing, because the CPU or Windows doesn't report it", needed & ~support.reported & ~support.working);
+			add("Missing, because it is reported but its test failed", needed & support.reported & ~support.working);
+			add("Working, although the CPU or Windows doesn't report it", ownNeeds & support.working & ~support.reported);
 			return line;
 		}
 	}
@@ -53,18 +43,12 @@ namespace hdt::cpu
 	std::vector<std::string> describe(std::string_view cpuName, const Support& support, Build loaded)
 	{
 		std::vector<std::string> lines{ "CPU: " + std::string(cpuName) };
-		for (const auto& family : kFamilies)
-			lines.push_back(describeFamily(family, support));
-
-		std::string usable;
-		for (const auto& family : kFamilies) {
-			if (family.firstBuild > bestBuild(support.working))
-				break;
-			if (!usable.empty())
-				usable += ", ";
-			usable += installerOption(family.firstBuild);
+		FeatureSet alreadyListed = 0;
+		for (const auto build : kBuilds) {
+			lines.push_back(describeBuild(build, neededBy(build) & ~alreadyListed, support));
+			alreadyListed = neededBy(build);
 		}
-		lines.push_back(std::string("Version of FSMP loaded: ") + installerOption(loaded) + ". Versions this computer can run: " + usable + ".");
+		lines.push_back(std::string("FSMP version loaded: \"") + installerOption(loaded) + "\".");
 		return lines;
 	}
 }

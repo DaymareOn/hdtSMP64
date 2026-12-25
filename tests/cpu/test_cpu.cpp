@@ -141,23 +141,28 @@ TEST_CASE("on this computer, what is reported runs, and AVX-512 does not run whe
 	}
 }
 
-TEST_CASE("the log says what works, what is missing and which versions can run")
+TEST_CASE("the log says, for each version, what it needs, what is missing and whether it can run")
 {
 	const auto lines = describe("Some CPU", testFeatures(reportedFeatures(kHaswell), Build::Avx, everythingRuns), Build::Avx);
 	REQUIRE(lines.size() == 6);
 	CHECK(lines[0] == "CPU: Some CPU");
-	CHECK(lines[1] == "SSE4.1: yes. Tested and working: SSE4.1.");
-	CHECK(lines[2] == "AVX: yes. Tested and working: AVX.");
-	CHECK(lines[3] == "AVX2: yes. Tested and working: AVX2, FMA, F16C, BMI1, BMI2, LZCNT.");
-	CHECK(lines[4] == "AVX512: no. Not reported by the CPU or Windows: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL.");
-	CHECK(lines[5] == "Version of FSMP loaded: AVX (recommended). Versions this computer can run: No AVX, AVX (recommended), AVX2.");
+	CHECK(lines[1] == "FSMP \"No AVX\": this computer can run it. It needs: SSE4.1.");
+	CHECK(lines[2] == "FSMP \"AVX (recommended)\": this computer can run it. It also needs: AVX.");
+	CHECK(lines[3] == "FSMP \"AVX2\": this computer can run it. It also needs: AVX2, FMA, F16C, BMI1, BMI2, LZCNT.");
+	CHECK(lines[4] == "FSMP \"AVX512\": this computer can't run it. It also needs: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL. "
+					  "Missing, because the CPU or Windows doesn't report it: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL.");
+	CHECK(lines[5] == "FSMP version loaded: \"AVX (recommended)\".");
 }
 
 TEST_CASE("the log shows a difference between what is reported and what works")
 {
-	const auto failing = describe("", testFeatures(reportedFeatures(kHaswell), Build::Avx, allButBmi2Runs), Build::Avx);
-	CHECK(failing[3] == "AVX2: no. Tested and working: AVX2, FMA, F16C, BMI1, LZCNT. Reported, but the test failed: BMI2.");
+	const auto failing = describe("", testFeatures(reportedFeatures(kSkylakeX), Build::Avx, allButBmi2Runs), Build::Avx);
+	CHECK(failing[3] == "FSMP \"AVX2\": this computer can't run it. It also needs: AVX2, FMA, F16C, BMI1, BMI2, LZCNT. "
+						"Missing, because it is reported but its test failed: BMI2.");
+	CHECK(failing[4] == "FSMP \"AVX512\": this computer can't run it. It also needs: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL. "
+						"Missing, because it is reported but its test failed: BMI2.");
 
 	const auto hidden = describe("", testFeatures(reportedFeatures(kNehalem), Build::Avx, everythingRuns), Build::Avx);
-	CHECK(hidden[2] == "AVX: yes. Working, although the CPU or Windows doesn't report it: AVX.");
+	CHECK(hidden[2] == "FSMP \"AVX (recommended)\": this computer can run it. It also needs: AVX. "
+					   "Working, although the CPU or Windows doesn't report it: AVX.");
 }
