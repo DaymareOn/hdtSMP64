@@ -357,7 +357,9 @@ namespace hdt
 			startTime = ticks.QuadPart;
 		}
 
-		std::unique_lock<decltype(m_lock)> l(m_lock);
+		// Wait here too: the game skips the frame sync while Alt+Tab is held, and with two steps queued a TBB
+		// worker waiting inside the first can start the second and take m_lock twice.
+		auto l = lockSimulation();
 
 		float interval = (m_useRealTime ? RE::BSTimer::GetSingleton()->realTimeDelta : RE::BSTimer::GetSingleton()->delta);
 		float steppedInterval = 0.0f;
