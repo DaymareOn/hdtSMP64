@@ -349,7 +349,8 @@ jobs:
             -DPROJECT_BUILD_INFO="${{ needs.prepare.outputs.build_info }}" `
             -DBUILD_VALIDATOR_TESTS=ON `
             -DBUILD_OWNER_TESTS=ON `
-            -DBUILD_TRACE_TESTS=ON
+            -DBUILD_TRACE_TESTS=ON `
+            -DBUILD_CPU_TESTS=ON
 
       - name: Create the CompiledPluginsPath folder structure
         run: mkdir -p "${{ github.workspace }}/out/build/${{ matrix.preset }}/plugins/SKSE/Plugins/"

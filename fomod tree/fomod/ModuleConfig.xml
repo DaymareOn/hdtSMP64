@@ -106,6 +106,7 @@ Test and choose for yourself :)</description>
 						</plugin>
 						<plugin name="No AVX">
 							<description>If your CPU doesn't support the AVX instruction set, select this.
+SSE 4.1 is still required.
 
 Q: What is AVX?
 A: Advanced_Vector_Extensions are extensions to the instruction sets for microprocessors from AMD and Intel. All Intel CPUs starting with Sandy Bridge in 2011 and AMD processors on their "Bulldozer" architecture and beyond offer this set of instructions.</description>
