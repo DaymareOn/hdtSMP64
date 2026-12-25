@@ -149,20 +149,24 @@ TEST_CASE("the log says, for each version, what it needs, what is missing and wh
 	CHECK(lines[1] == "FSMP \"No AVX\": this computer can run it. It needs: SSE4.1.");
 	CHECK(lines[2] == "FSMP \"AVX (recommended)\": this computer can run it. It also needs: AVX.");
 	CHECK(lines[3] == "FSMP \"AVX2\": this computer can run it. It also needs: AVX2, FMA, F16C, BMI1, BMI2, LZCNT.");
-	CHECK(lines[4] == "FSMP \"AVX512\": this computer can't run it. It also needs: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL. "
-					  "Missing, because the CPU or Windows doesn't report it: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL.");
+	CHECK(lines[4] ==
+		  "FSMP \"AVX512\": this computer can't run it. It also needs: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL. "
+		  "Missing, because the CPU or Windows doesn't report it: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL.");
 	CHECK(lines[5] == "FSMP version loaded: \"AVX (recommended)\".");
 }
 
 TEST_CASE("the log shows a difference between what is reported and what works")
 {
 	const auto failing = describe("", testFeatures(reportedFeatures(kSkylakeX), Build::Avx, allButBmi2Runs), Build::Avx);
-	CHECK(failing[3] == "FSMP \"AVX2\": this computer can't run it. It also needs: AVX2, FMA, F16C, BMI1, BMI2, LZCNT. "
-						"Missing, because it is reported but its test failed: BMI2.");
-	CHECK(failing[4] == "FSMP \"AVX512\": this computer can't run it. It also needs: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL. "
-						"Missing, because it is reported but its test failed: BMI2.");
+	CHECK(failing[3] ==
+		  "FSMP \"AVX2\": this computer can't run it. It also needs: AVX2, FMA, F16C, BMI1, BMI2, LZCNT. "
+		  "Missing, because it is reported but its test failed: BMI2.");
+	CHECK(failing[4] ==
+		  "FSMP \"AVX512\": this computer can't run it. It also needs: AVX512F, AVX512DQ, AVX512CD, AVX512BW, AVX512VL. "
+		  "Missing, because it is reported but its test failed: BMI2.");
 
 	const auto hidden = describe("", testFeatures(reportedFeatures(kNehalem), Build::Avx, everythingRuns), Build::Avx);
-	CHECK(hidden[2] == "FSMP \"AVX (recommended)\": this computer can run it. It also needs: AVX. "
-					   "Working, although the CPU or Windows doesn't report it: AVX.");
+	CHECK(hidden[2] ==
+		  "FSMP \"AVX (recommended)\": this computer can run it. It also needs: AVX. "
+		  "Working, although the CPU or Windows doesn't report it: AVX.");
 }
