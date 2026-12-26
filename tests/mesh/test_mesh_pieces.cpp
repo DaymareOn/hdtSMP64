@@ -97,3 +97,18 @@ TEST_CASE("smoothing ignores indices outside the mesh")
 	smoothPieces(piece, indices, 1);
 	CHECK(piece == std::vector<std::uint16_t>{ 0, 0, 0 });
 }
+
+TEST_CASE("a vertex is found in the partition's own arrays")
+{
+	using Slots = std::vector<std::uint16_t>;
+	CHECK(partitionSlots({}, 4, Slots{ 3, 0, 3 }) == Slots{ 3, 0, 3 });
+	CHECK(partitionSlots(Slots{ 0, 2, 5 }, 3, Slots{ 5, 2, 0 }) == Slots{ 2, 1, 0 });
+}
+
+TEST_CASE("a vertex the partition does not list has no place in it")
+{
+	using Slots = std::vector<std::uint16_t>;
+	CHECK(partitionSlots({}, 4, Slots{ 4 }).empty());
+	CHECK(partitionSlots(Slots{ 0, 2, 5 }, 3, Slots{ 0, 1 }).empty());
+	CHECK(partitionSlots(Slots{ 0, 2, 5 }, 3, Slots{ 6 }).empty());
+}

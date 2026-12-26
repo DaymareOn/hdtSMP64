@@ -87,6 +87,7 @@ namespace hdt::meshsep
 			// The mesh to draw. No vertex data means that the original is shared.
 			std::vector<std::uint16_t> indices;
 			std::vector<std::uint8_t> vertexData;
+			std::vector<std::uint16_t> frayOrigins;  // for each vertex the frayed edge added, the edge vertex it copies
 		};
 
 		void collectShapes(RE::NiAVObject* object, std::vector<RE::BSTriShape*>& out)
@@ -249,6 +250,52 @@ namespace hdt::meshsep
 			return nullptr;
 		}
 
+		// Appends the frayed edge to the shape's own vertex copy and index list.
+		void addFray(const RE::NiSkinPartition& source, const VertexLayout& layout, const FrayOptions& options, CutMesh& mesh)
+		{
+			HDT_ZONE("addFray");
+			const auto& partition = source.partitions[0];
+			const std::size_t count = mesh.piece.size();
+			if (options.depth <= 0.0f || !layout.desc.HasFlag(Vertex::VF_VERTEX) || !layout.desc.HasFlag(Vertex::VF_UV)) {
+				return;
+			}
+			const std::uint32_t uvOffset = layout.desc.GetAttributeOffset(Vertex::VA_TEXCOORD0);
+			const std::uint8_t* block = mesh.vertexData.empty() ? partition.buffData->rawVertexData : mesh.vertexData.data();
+
+			std::vector<btVector3> positions(count);
+			std::vector<Uv> uvs(count);
+			for (std::size_t v = 0; v < count; ++v) {
+				const auto* vertex = block + v * layout.size;
+				const auto* position = reinterpret_cast<const float*>(vertex);
+				const auto* uv = reinterpret_cast<const std::uint16_t*>(vertex + uvOffset);
+				positions[v].setValue(position[0], position[1], position[2]);
+				uvs[v] = { XMConvertHalfToFloat(uv[0]), XMConvertHalfToFloat(uv[1]) };
+			}
+			const Fray fray = frayTornEdges({ positions, uvs, mesh.piece, { partition.buffData->rawIndexData, mesh.indices.size() }, mesh.indices }, options);
+			if (fray.indices.empty() || (mesh.indices.size() + fray.indices.size()) / 3 > 0xFFFF) {
+				return;
+			}
+
+			std::vector<std::uint8_t> data((count + fray.vertices.size()) * layout.size);
+			std::memcpy(data.data(), block, count * layout.size);
+			auto* target = data.data() + count * layout.size;
+			for (const auto& vertex : fray.vertices) {
+				std::memcpy(target, block + vertex.nearest() * layout.size, layout.size);
+				auto* position = reinterpret_cast<float*>(target);
+				position[0] = vertex.position.x();
+				position[1] = vertex.position.y();
+				position[2] = vertex.position.z();
+				auto* uv = reinterpret_cast<std::uint16_t*>(target + uvOffset);
+				uv[0] = XMConvertFloatToHalf(vertex.uv.u);
+				uv[1] = XMConvertFloatToHalf(vertex.uv.v);
+				layout.setWeights(target, blendWeights(layout.weights(block + vertex.a * layout.size), layout.weights(block + vertex.b * layout.size), vertex.blend));
+				mesh.frayOrigins.push_back(vertex.nearest());
+				target += layout.size;
+			}
+			mesh.vertexData = std::move(data);
+			mesh.indices.insert(mesh.indices.end(), fray.indices.begin(), fray.indices.end());
+		}
+
 		struct GameFree
 		{
 			void operator()(void* memory) const { RE::free(memory); }
@@ -267,15 +314,20 @@ namespace hdt::meshsep
 			return copy;
 		}
 
-		// Copies an array that has perVertex values for each vertex. Returns false when memory runs out.
+		// Copies an array that has perVertex values for each vertex, then repeats those of the added ones. Returns false when memory
+		// runs out.
 		template <class T>
-		bool copyPerVertex(const T* source, std::size_t vertices, std::size_t perVertex, T*& out)
+		bool copyPerVertex(const T* source, std::size_t vertices, std::size_t perVertex, std::span<const std::uint16_t> added, T*& out)
 		{
 			out = nullptr;
 			if (!source || vertices * perVertex == 0) {
 				return true;
 			}
-			out = copyToGame<T>(source, vertices * perVertex * sizeof(T)).release();
+			std::vector<T> values(source, source + vertices * perVertex);
+			for (const auto slot : added) {
+				values.insert(values.end(), source + slot * perVertex, source + (slot + 1) * perVertex);
+			}
+			out = copyToGame<T>(values.data(), values.size() * sizeof(T)).release();
 			return out != nullptr;
 		}
 
@@ -332,11 +384,17 @@ namespace hdt::meshsep
 			target.triList = nullptr;
 			target.stripLengths = nullptr;
 			target.buffData = nullptr;
+			// The partition's arrays hold only the vertices that triangles use; the vertex buffer may hold more.
 			const std::size_t vertices = original.vertices;
-			if (!copyPerVertex(original.weights, vertices, original.bonesPerVertex, target.weights) ||
-				!copyPerVertex(original.bonePalette, vertices, original.bonesPerVertex, target.bonePalette) ||
-				!copyPerVertex(original.vertexMap, vertices, 1, target.vertexMap)) {
+			const auto added = partitionSlots({ original.vertexMap, original.vertexMap ? vertices : 0 }, vertices, mesh.frayOrigins);
+			if (added.size() != mesh.frayOrigins.size() ||
+				!copyPerVertex(original.weights, vertices, original.bonesPerVertex, added, target.weights) ||
+				!copyPerVertex(original.bonePalette, vertices, original.bonesPerVertex, added, target.bonePalette) ||
+				!copyPerVertex(original.vertexMap, vertices, 1, added, target.vertexMap)) {
 				return false;
+			}
+			for (std::size_t i = 0; target.vertexMap && i < mesh.frayOrigins.size(); ++i) {
+				target.vertexMap[vertices + i] = static_cast<std::uint16_t>(source.vertexCount + i);
 			}
 			if (original.bones && original.numBones && !(target.bones = copyToGame<std::uint16_t>(original.bones, original.numBones * sizeof(std::uint16_t)).release())) {
 				return false;
@@ -344,6 +402,8 @@ namespace hdt::meshsep
 			if (original.triList && !(target.triList = copyToGame<std::uint16_t>(mesh.indices.data(), mesh.indices.size() * sizeof(std::uint16_t)).release())) {
 				return false;
 			}
+			target.vertices = static_cast<std::uint16_t>(vertices + mesh.frayOrigins.size());
+			target.triangles = static_cast<std::uint16_t>(mesh.indices.size() / 3);
 			target.buffData = createTriShape(source, layout, mesh);
 			return target.buffData != nullptr;
 		}
@@ -371,6 +431,7 @@ namespace hdt::meshsep
 			block.release();
 			copy->_refCount = 0;
 			copy->_pad0C = 0;
+			copy->vertexCount += static_cast<std::uint32_t>(mesh.frayOrigins.size());
 			return RE::NiPointer<RE::NiSkinPartition>(copy.release());
 		}
 
@@ -414,6 +475,7 @@ namespace hdt::meshsep
 				logger::warn("cannot separate {}: {}", shape.name.c_str(), blocker);
 				return false;
 			}
+			addFray(*source, layout, options.fray, mesh);
 			auto copy = buildCopy(*source, layout, mesh);
 			if (!copy) {
 				logger::warn("cannot separate {}: its copy could not be created", shape.name.c_str());
@@ -426,8 +488,8 @@ namespace hdt::meshsep
 				applied.push_back({ RE::NiPointer(&shape), RE::NiPointer(skin), source, copy });
 			}
 			skin->skinPartition = std::move(copy);
-			logger::debug("separated {} in {:.2f} ms: {} vertices, {} triangles", shape.name.c_str(),
-				std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - started).count(), skin->skinPartition->vertexCount, mesh.indices.size() / 3);
+			logger::debug("separated {} in {:.2f} ms: {} vertices ({} from fraying), {} triangles", shape.name.c_str(),
+				std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - started).count(), skin->skinPartition->vertexCount, mesh.frayOrigins.size(), mesh.indices.size() / 3);
 			return true;
 		}
 	}

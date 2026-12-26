@@ -18,6 +18,9 @@ namespace hdt
 		constexpr float kMinMassScale = 0.01f;
 		constexpr float kMaxMassScale = 100.0f;
 		constexpr std::uint32_t kMaxSmoothing = 16;
+		constexpr float kMinFraySize = 0.1f;
+		constexpr float kMaxFraySize = 100.0f;
+		constexpr std::uint32_t kMaxFrayTriangles = 16384;
 
 		void zeroMotion(btRigidBody& body)
 		{
@@ -421,6 +424,13 @@ namespace hdt
 		const auto bounded = [](float value, float min, float max) { return value > 0.0f ? std::clamp(value, min, max) : 0.0f; };
 		accepted.noise = bounded(accepted.noise, 0.0f, 1.0f);
 		accepted.smoothing = std::min(accepted.smoothing, kMaxSmoothing);
+		accepted.frayDepth = bounded(accepted.frayDepth, kMinFraySize, kMaxFraySize);
+		accepted.fraySpacing = bounded(accepted.fraySpacing, kMinFraySize, kMaxFraySize);
+		accepted.frayWidth = bounded(accepted.frayWidth, 0.0f, kMaxFraySize);
+		accepted.frayLength = bounded(accepted.frayLength, 0.0f, kMaxFraySize);
+		accepted.frayStrandShare = bounded(accepted.frayStrandShare, 0.0f, 1.0f);
+		accepted.frayStrandLength = bounded(accepted.frayStrandLength, 0.0f, kMaxFraySize);
+		accepted.frayMaxTriangles = std::min(accepted.frayMaxTriangles, kMaxFrayTriangles);
 		m_separationOptions = accepted;
 		if (!accepted.enabled) {
 			meshsep::restoreShapes(m_separated);
@@ -450,6 +460,7 @@ namespace hdt
 		options.seed = from.seed;
 		options.smoothing = from.smoothing;
 		options.splitWeights = from.splitWeights;
+		options.fray = { from.frayDepth, from.fraySpacing, from.frayWidth, from.frayLength, from.frayStrandShare, from.frayStrandLength, from.frayMaxTriangles, from.seed };
 		m_separationState = meshsep::separateShapes(m_root.get(), clothBones(), options, m_separated) ? MeshSeparationState::Applied : MeshSeparationState::Failed;
 		return true;
 	}

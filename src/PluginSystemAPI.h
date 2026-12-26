@@ -114,6 +114,20 @@ namespace hdt
 		// cloth near the tear is not dragged across the gap by bones on the other side. Costs one vertex buffer per torn shape; set
 		// false to keep the shared vertex buffer.
 		bool splitWeights{ true };
+		// How far, in game units, the ragged edge of a tear sticks out. 0, the default, leaves tears plain and ignores the fray
+		// fields below; about 2.6 suits a banner. Frayed edges are only drawn and never collide. Any fraying gives each torn shape
+		// its own vertex copy, whatever splitWeights says.
+		float frayDepth{ 0.0f };
+		// Average distance between loose threads; 0 draws the ragged edge without threads. At least 0.1 otherwise.
+		float fraySpacing{ 1.05f };
+		float frayWidth{ 0.28f };
+		// Average length of a short thread.
+		float frayLength{ 1.25f };
+		// Share of the threads, 0 to 1, that are long strands instead, and the greatest length of one.
+		float frayStrandShare{ 0.09f };
+		float frayStrandLength{ 7.0f };
+		// Most triangles fraying may add to one shape, at most 16384. Threads are thinned out evenly to stay within it.
+		std::uint32_t frayMaxTriangles{ 4096 };
 	};
 
 	enum class MeshSeparationState : std::uint32_t

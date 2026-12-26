@@ -12,6 +12,7 @@ namespace hdt::meshsep
 {
 	constexpr std::uint16_t kNoPiece = 0xFFFF;
 	constexpr std::uint8_t kNoBone = 0xFF;
+	constexpr std::uint16_t kNoSlot = 0xFFFF;
 	constexpr std::size_t kBonesPerVertex = 4;
 
 	struct SkinWeights
@@ -19,6 +20,30 @@ namespace hdt::meshsep
 		std::array<float, kBonesPerVertex> weights{};
 		std::array<std::uint8_t, kBonesPerVertex> bones{};
 	};
+
+	// @brief Finds each vertex's place in a skin partition's own arrays, which list only the vertices its triangles use.
+	// @param vertexMap The stored vertex behind each place; empty when the two are numbered alike.
+	// @return One place per vertex, or nothing when the partition lacks one of them.
+	inline std::vector<std::uint16_t> partitionSlots(std::span<const std::uint16_t> vertexMap, std::size_t partitionVertices, std::span<const std::uint16_t> vertices)
+	{
+		std::vector<std::uint16_t> slotOf(vertexMap.empty() ? partitionVertices : 0);
+		std::iota(slotOf.begin(), slotOf.end(), std::uint16_t{ 0 });
+		for (std::size_t slot = 0; slot < vertexMap.size(); ++slot) {
+			if (vertexMap[slot] >= slotOf.size()) {
+				slotOf.resize(vertexMap[slot] + std::size_t{ 1 }, kNoSlot);
+			}
+			slotOf[vertexMap[slot]] = static_cast<std::uint16_t>(slot);
+		}
+		std::vector<std::uint16_t> slots;
+		slots.reserve(vertices.size());
+		for (const auto vertex : vertices) {
+			if (vertex >= slotOf.size() || slotOf[vertex] == kNoSlot) {
+				return {};
+			}
+			slots.push_back(slotOf[vertex]);
+		}
+		return slots;
+	}
 
 	// @brief A repeatable random number from 0 to 1 for three whole numbers.
 	constexpr float hash01(std::uint32_t a, std::uint32_t b, std::uint32_t seed)

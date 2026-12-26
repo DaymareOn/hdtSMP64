@@ -81,6 +81,7 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/PluginForceField.h"
 	"${SOURCE_DIR}/PluginPinnedBody.h"
 	"${SOURCE_DIR}/PluginTypes.h"
+	"${SOURCE_DIR}/PluginMeshFray.h"
 	"${SOURCE_DIR}/PluginMeshPieces.h"
 	"${SOURCE_DIR}/PluginMeshSeparation.cpp"
 	"${SOURCE_DIR}/PluginMeshSeparation.h"

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PluginMeshFray.h"
 #include "PluginMeshPieces.h"
 
 #include <cstdint>
@@ -15,6 +16,7 @@ namespace hdt::meshsep
 		std::uint32_t seed = 0;
 		std::uint32_t smoothing = 0;
 		bool splitWeights = false;
+		FrayOptions fray;
 	};
 
 	constexpr std::uint64_t pairKey(int a, int b)
