@@ -123,7 +123,8 @@ namespace hdt
 	// - Reads (bone queries, getBodyState, getInverseMass, getWindVelocity, getWindForce, getSpring, isBonePinned,
 	//   isBoneKinematic): also from PostStepEvent and PluginFrameSyncEvent listeners. Not from a PluginFrameEvent
 	//   listener, where the step may still be running.
-	// - The frame calls never go in a PluginBeforeWriteEvent listener: they take the lock that event already holds.
+	// - The frame calls and the capsule collider calls never go in a PluginBeforeWriteEvent listener: they take the lock
+	//   that event already holds.
 	// - Frame calls (destroy, setSimulated): from a PluginFrameEvent listener on the main thread. They may block
 	//   until a running step finishes.
 	// Never call any of them from IMeshOwner::claim or IMeshClaim::release.

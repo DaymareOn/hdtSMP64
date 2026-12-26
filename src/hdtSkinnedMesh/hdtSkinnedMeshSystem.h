@@ -40,6 +40,7 @@ namespace hdt
 		// Call after changing which springs have m_hardLimit or which bones have a world contact.
 		void markHardLimitsDirty() { m_hardLimitsDirty = true; }
 		void projectWorldContacts(const btVector3& frameOffset);
+		bool m_capsuleCollisions = false;
 		const std::vector<SkinnedMeshBone*>& worldContactBones();
 		void resetWorldContacts();
 		struct ContactSegment

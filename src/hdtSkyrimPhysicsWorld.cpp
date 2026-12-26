@@ -3,6 +3,7 @@
 #include "PluginInterfaceImpl.h"
 #include "Profiling.h"
 #include "WeatherManager.h"
+#include "hdtCapsuleCollider.h"
 #include "hdtPhysicsProfiler.h"
 #include "hdtSkinnedMesh/hdtStepTime.h"
 #include "hdtWorldContact.h"
@@ -129,6 +130,7 @@ namespace hdt
 				const auto remainingTimeStep = std::min(m_accumulatedInterval, tick * m_maxSubSteps);
 
 				WorldContactSampler::update(m_accumulatedInterval, m_systems);
+				CapsuleColliders::instance().update(m_accumulatedInterval);
 
 				readTransform(remainingTimeStep);
 

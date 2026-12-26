@@ -57,6 +57,7 @@ namespace hdt
 			spring->m_scaleA = spring->m_boneA->m_currentTransform.getScale();
 			spring->m_scaleB = spring->m_boneB->m_currentTransform.getScale();
 		}
+		m_system->m_capsuleCollisions = true;
 		if (m_gripFlags & kGripBones) {
 			m_system->m_gripKind = StrandKind::Plugin;
 		}
