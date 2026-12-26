@@ -34,6 +34,7 @@ namespace hdt
 		SkinnedMeshWorld* m_world = nullptr;
 
 		bool block_resetting = false;
+		std::vector<BoneScaleConstraint*> constraints() const;
 		std::vector<class StiffSpringConstraint*> stiffSprings() const;
 		std::vector<RE::BSTSmartPointer<SkinnedMeshBone>>& getBones() { return m_bones; };
 

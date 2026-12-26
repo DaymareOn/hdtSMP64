@@ -351,6 +351,7 @@ jobs:
             -DBUILD_OWNER_TESTS=ON `
             -DBUILD_GRIP_TESTS=ON `
             -DBUILD_SYSTEM_TESTS=ON `
+            -DBUILD_MESH_TESTS=ON `
             -DBUILD_TRACE_TESTS=ON
 
       - name: Create the CompiledPluginsPath folder structure

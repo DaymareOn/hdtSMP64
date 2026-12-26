@@ -43,19 +43,28 @@ namespace hdt
 		}
 	}
 
-	std::vector<StiffSpringConstraint*> SkinnedMeshSystem::stiffSprings() const
+	std::vector<BoneScaleConstraint*> SkinnedMeshSystem::constraints() const
 	{
-		std::vector<StiffSpringConstraint*> springs;
-		const auto add = [&springs](const std::vector<RE::BSTSmartPointer<BoneScaleConstraint>>& constraints) {
+		std::vector<BoneScaleConstraint*> all;
+		const auto add = [&all](const auto& constraints) {
 			for (auto& c : constraints) {
-				if (auto* spring = dynamic_cast<StiffSpringConstraint*>(c.get())) {
-					springs.push_back(spring);
-				}
+				all.push_back(c.get());
 			}
 		};
 		add(m_constraints);
 		for (auto& group : m_constraintGroups) {
 			add(group->m_constraints);
+		}
+		return all;
+	}
+
+	std::vector<StiffSpringConstraint*> SkinnedMeshSystem::stiffSprings() const
+	{
+		std::vector<StiffSpringConstraint*> springs;
+		for (auto* constraint : constraints()) {
+			if (auto* spring = dynamic_cast<StiffSpringConstraint*>(constraint)) {
+				springs.push_back(spring);
+			}
 		}
 		return springs;
 	}
