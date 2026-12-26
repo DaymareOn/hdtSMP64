@@ -193,6 +193,7 @@ namespace hdt
 		m_contactBonesDirty = true;
 		m_contactSegmentsDirty = true;
 		m_springs = stiffSprings();
+		std::erase_if(m_springs, [](const StiffSpringConstraint* spring) { return spring->m_broken; });
 		m_hardSprings.clear();
 		std::copy_if(m_springs.begin(), m_springs.end(), std::back_inserter(m_hardSprings),
 			[](const StiffSpringConstraint* spring) { return spring->m_hardLimit; });

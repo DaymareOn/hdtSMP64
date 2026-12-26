@@ -393,6 +393,20 @@ namespace hdt
 		s->overrideSolverIterations(options.solverIterations);
 	}
 
+	void PluginSystem::breakSpring(std::uint32_t index)
+	{
+		if (index >= m_springs.size() || m_springs[index]->m_broken) {
+			return;
+		}
+		m_springs[index]->m_broken = true;
+		m_system->markHardLimitsDirty();
+	}
+
+	bool PluginSystem::isSpringBroken(std::uint32_t index) const
+	{
+		return index < m_springs.size() && m_springs[index]->m_broken;
+	}
+
 	PluginSystem* createPluginSystem(RE::NiNode* root, const SystemOptions& options)
 	{
 		SystemOptions accepted;

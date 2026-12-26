@@ -54,6 +54,8 @@ namespace hdt
 		std::uint32_t springCount() const override { return static_cast<std::uint32_t>(m_springs.size()); }
 		bool getSpring(std::uint32_t index, SpringInfo& out) const override;
 		void setSpringOptions(std::uint32_t index, const SpringOptions& options) override;
+		void breakSpring(std::uint32_t index) override;
+		bool isSpringBroken(std::uint32_t index) const override;
 
 	private:
 		~PluginSystem() = default;
