@@ -1,6 +1,7 @@
 #pragma once
 
 #include "hdtAABB.h"
+#include "hdtBoneTranslationLock.h"
 #include "hdtBulletHelper.h"
 #include <memory>
 
@@ -26,6 +27,8 @@ namespace hdt
 		btTransform m_localToRig;
 		btTransform m_rigToLocal;
 		btQsTransform m_currentTransform;
+		// Set only through applyTranslationLock, which also sets m_rig's linear factor to match.
+		TranslationLockAxes m_translationLock;
 
 		std::vector<RE::BSFixedString> m_canCollideWithBone;
 		std::vector<RE::BSFixedString> m_noCollideWithBone;

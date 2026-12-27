@@ -38,6 +38,10 @@ namespace hdt
 
 		bool isSuspended() { return m_suspended; }
 
+		/// The fixed substep length of the frame being read and stepped, set by doUpdate before the bones read their
+		/// transforms, so a bone can predict the frame's substeps (forEachSubstep) exactly as stepSimulation will run them.
+		float frameTick() const { return m_frameTick; }
+
 		void suspend(bool loading = false)
 		{
 			m_suspended = true;
@@ -111,6 +115,7 @@ namespace hdt
 		std::atomic_bool m_loading;
 		float m_accumulatedInterval;
 		float m_averageInterval;
+		float m_frameTick = 1 / 60.f;
 		float m_SMPProcessingTimeInMainLoop = 0;
 	};
 }
