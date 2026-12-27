@@ -284,6 +284,7 @@ namespace hdt
 
 	void SkinnedMeshWorld::stepAndTrace(btScalar timeStep)
 	{
+		prepareStep(timeStep);
 		m_trace.recordPre(timeStep);
 		internalSingleStepSimulation(timeStep);
 		m_trace.recordPost();

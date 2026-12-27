@@ -1,4 +1,5 @@
 #include "hdtSkyrimPhysicsWorld.h"
+#include "PluginGrip.h"
 #include "PluginInterfaceImpl.h"
 #include "Profiling.h"
 #include "WeatherManager.h"
@@ -164,8 +165,10 @@ namespace hdt
 			updateActiveState();
 			auto offset = applyTranslationOffset();
 			setTraceFrameOffset(offset);
+			GripService::instance().beginFrame(remainingTimeStep, offset, m_systems);
 			stepSimulation(remainingTimeStep, 0, tick);
 			restoreTranslationOffset(offset);
+			GripService::instance().endFrame();
 			m_accumulatedInterval = 0;
 			m_pendingTransformUpdate = true;
 		}
@@ -182,6 +185,11 @@ namespace hdt
 		}
 
 		physicsprofiler::advanceFrame();
+	}
+
+	void SkyrimPhysicsWorld::prepareStep(btScalar timeStep)
+	{
+		GripService::instance().pull(timeStep);
 	}
 
 	std::unique_lock<std::mutex> SkyrimPhysicsWorld::lockSimulation()
@@ -331,6 +339,7 @@ namespace hdt
 		std::lock_guard<decltype(m_lock)> l(m_lock);
 		for (auto& i : m_systems)
 			i->readTransform(i->prepareForRead(RESET_PHYSICS));
+		GripService::instance().clear();
 	}
 
 	RE::BSEventNotifyControl SkyrimPhysicsWorld::ProcessEvent(const Events::FrameEvent* e, RE::BSTEventSource<Events::FrameEvent>*)

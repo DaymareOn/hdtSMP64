@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PluginGripAPI.h"
 #include "PluginOwnerAPI.h"
 
 /*Plugins should register for messages from hdtSMP64 via SKSE during SKSE's PostLoad event.
@@ -91,7 +92,7 @@ namespace hdt
 		};
 
 	public:
-		constexpr static Version INTERFACE_VERSION{ 2, 2, 0 };
+		constexpr static Version INTERFACE_VERSION{ 2, 3, 0 };
 		constexpr static Version BULLET_VERSION{ 3, 24, 0 };
 
 	public:
@@ -142,5 +143,10 @@ namespace hdt
 		// @brief Whether the player's body is declared camera-driven. A mesh owner simulating the player's meshes reads
 		// this to apply the same body-local treatment. Any thread.
 		virtual bool isPlayerBodyCameraDriven() const = 0;
+
+		// ---- 2.3.0 ----
+
+		// @brief The service a grip layer uses to find and hold strands of actor hair and armor. Valid until shutdown.
+		virtual IGripService* getGripService() = 0;
 	};
 }

@@ -61,6 +61,8 @@ namespace hdt
 		void applyWind(btScalar timeStep);
 		void internalSingleStepSimulation(btScalar timeStep) override;
 		void stepAndTrace(btScalar timeStep);
+		// @brief Runs before each solver step and before the trace records it, so a trace holds the velocities the step starts from.
+		virtual void prepareStep(btScalar) {}
 		void beginTraceIfRequested();
 
 		void predictUnconstraintMotion(btScalar timeStep) override;

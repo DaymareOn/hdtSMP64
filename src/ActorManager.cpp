@@ -35,6 +35,19 @@ namespace hdt
 		return false;
 	};
 
+	static bool hasHairTint(RE::NiAVObject* object)
+	{
+		if (!isValidNiObject(object) || (REL::Module::IsVR() && isVRNiStreamStub(object))) {
+			return false;
+		}
+		if (auto* geometry = object->AsGeometry()) {
+			const auto* property = geometry->lightingShaderProp_cast();
+			return property && property->material && property->material->GetFeature() == RE::BSShaderMaterial::Feature::kHairTint;
+		}
+		auto* node = object->AsNode();
+		return node && std::ranges::any_of(node->GetChildren(), [](const auto& child) { return hasHairTint(child.get()); });
+	}
+
 	// Returns true when the actor currently has an active Invisibility magic effect --- i.e. the game is
 	// rendering it invisible. We test the effect archetype rather than the actor's alpha because alpha also
 	// dips during ordinary spawn/cell fade-in, which must NOT hide the hair. Inactive and dispelled effects
@@ -780,7 +793,13 @@ namespace hdt
 			}
 		}
 
-		return SkyrimSystemCreator().createOrUpdateSystem(skeleton, model, &physicsFile, std::move(renameMap), oldSystem);
+		auto system = SkyrimSystemCreator().createOrUpdateSystem(skeleton, model, &physicsFile, std::move(renameMap), oldSystem);
+		if (system) {
+			system->m_gripKind = kind == MeshKind::HeadPart ? StrandKind::HeadPart :
+			                     hasHairTint(model)         ? StrandKind::Wig :
+			                                                  StrandKind::Armor;
+		}
+		return system;
 	}
 
 	std::vector<ActorManager::Skeleton>& ActorManager::getSkeletons()
