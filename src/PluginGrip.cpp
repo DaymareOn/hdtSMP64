@@ -60,27 +60,26 @@ namespace hdt
 				while (above && !byNode.contains(above)) {
 					above = above->parent;
 				}
-				chain.parent = above ? byNode.at(above) : -1;
-				if (chain.parent < 0 || chain.parent >= static_cast<int>(i)) {
-					chain.parent = -1;
+				const int parent = above ? byNode.at(above) : -1;
+				chain.parent = parent < static_cast<int>(i) ? parent : -1;
+			}
+		}
+
+		// Repeated for every query, because an actor's scale and which bones are pinned can change while a system lives.
+		void measureChains(SkyrimSystem& system)
+		{
+			const auto& bones = system.getBones();
+			for (std::size_t i = 0; i < bones.size(); ++i) {
+				auto& chain = system.m_gripBones[i];
+				chain.root = -1;
+				chain.top = -1;
+				chain.restLength = 0.0f;
+				if (chain.parent < 0) {
 					continue;
 				}
 				const bool parentPinned = bones[chain.parent]->m_rig.isStaticOrKinematicObject();
 				chain.root = parentPinned ? chain.parent : system.m_gripBones[chain.parent].root;
 				chain.top = parentPinned ? static_cast<int>(i) : system.m_gripBones[chain.parent].top;
-			}
-		}
-
-		// Measured for every query, because an actor's scale can change while its system lives.
-		void measureRestLengths(SkyrimSystem& system)
-		{
-			const auto& bones = system.getBones();
-			for (std::size_t i = 0; i < bones.size(); ++i) {
-				auto& chain = system.m_gripBones[i];
-				chain.restLength = 0.0f;
-				if (chain.parent < 0) {
-					continue;
-				}
 				chain.restLength = system.m_gripBones[chain.parent].restLength;
 				const RE::NiNode* top = static_cast<SkyrimBone*>(bones[chain.parent].get())->m_node.get();
 				for (const RE::NiNode* node = static_cast<SkyrimBone*>(bones[i].get())->m_node.get(); node && node != top; node = node->parent) {
@@ -126,7 +125,7 @@ namespace hdt
 				continue;
 			}
 			buildChains(*system);
-			measureRestLengths(*system);
+			measureChains(*system);
 			const auto* reference = system->m_skeleton ? system->m_skeleton->GetUserData() : nullptr;
 			const std::uint32_t owner = reference ? reference->GetFormID() : 0;
 			auto& bones = system->getBones();
@@ -291,7 +290,7 @@ namespace hdt
 				continue;
 			}
 			hold.body = &body;
-			hold.targetVelocity = (toBt(hold.request.target) - hold.target) / simulatedTime;
+			hold.targetVelocity = gripTargetVelocity(toBt(hold.request.target), hold.target, simulatedTime);
 		}
 	}
 

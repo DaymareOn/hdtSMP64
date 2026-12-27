@@ -478,11 +478,11 @@ namespace hdt
 
 	RE::BSEventNotifyControl SkyrimPhysicsWorld::ProcessEvent(const Events::ShutdownEvent*, RE::BSTEventSource<Events::ShutdownEvent>*)
 	{
-		while (m_systems.size()) {
-			removeSystemLocked(m_systems.back().get());
+		const auto lock = lockSimulation();
+		while (!m_systems.empty()) {
+			const auto system = m_systems.back();
+			removeSystemLocked(system.get());
 		}
-
-		m_tasks.wait();
 
 		return RE::BSEventNotifyControl::kContinue;
 	}

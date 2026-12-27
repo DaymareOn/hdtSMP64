@@ -60,7 +60,7 @@ TEST_CASE("a held point keeps up when the frame's last step is too short to run"
 	btVector3 hand(0, 0, 0);
 	for (int i = 0; i < 200; ++i) {
 		hand += btVector3(370, 0, 0) * frame;
-		point.step((hand - point.target) / simulated, simulated);
+		point.step(hdt::gripTargetVelocity(hand, point.target, simulated), simulated);
 	}
 	CHECK((hand - point.position).length() < 0.01f);
 }
@@ -71,6 +71,8 @@ TEST_CASE("the simulated time leaves out only a last step too short to run")
 	CHECK(hdt::simulatedTime(0.003f, 0.004f) == 0.0f);
 	CHECK(hdt::simulatedTime(tick, tick) == tick);
 	CHECK(hdt::simulatedTime(0.030f, tick) == 0.030f);
+	CHECK(hdt::simulatedTime(0.060f, tick) == 0.060f);
+	CHECK(hdt::simulatedTime(0.051f, tick) == doctest::Approx(3 * tick));
 	CHECK(hdt::simulatedTime(0.019f, tick) == doctest::Approx(tick));
 }
 
