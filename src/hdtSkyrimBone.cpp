@@ -50,6 +50,9 @@ namespace hdt
 		m_currentTransform = replaced.m_currentTransform;
 		m_currentTransform.setScale(builtScale);
 		m_lastValidNode = replaced.m_lastValidNode;
+		if (!m_invalidNodeLogged) {
+			m_lastValidNode.setScale(builtScale);
+		}
 	}
 
 	void SkyrimBone::readTransform(float timeStep)
