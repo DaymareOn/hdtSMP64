@@ -13,6 +13,9 @@ namespace hdt
 		void readTransform(float timeStep) override;
 		void writeTransform() override;
 
+		/// Continues from the transforms of the bone that this one replaces.
+		void inheritTransforms(const SkyrimBone& replaced);
+
 		int m_depth;
 		RE::NiPointer<RE::NiNode> m_node;
 		RE::NiPointer<RE::NiNode> m_skeleton;

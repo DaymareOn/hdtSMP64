@@ -43,6 +43,15 @@ namespace hdt
 		return m_lastValidNode;
 	}
 
+	void SkyrimBone::inheritTransforms(const SkyrimBone& replaced)
+	{
+		// The rigid body was built for this scale; the next read rescales it from here.
+		const float builtScale = m_currentTransform.getScale();
+		m_currentTransform = replaced.m_currentTransform;
+		m_currentTransform.setScale(builtScale);
+		m_lastValidNode = replaced.m_lastValidNode;
+	}
+
 	void SkyrimBone::readTransform(float timeStep)
 	{
 		auto oldScale = m_currentTransform.getScale();
