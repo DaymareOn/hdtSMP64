@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include "PluginGripPull.h"
+#include "hdtSkinnedMesh/hdtStepTime.h"
 
 #include <algorithm>
 #include <initializer_list>
@@ -47,6 +48,30 @@ TEST_CASE("a held point follows a moving hand without trailing or leading it")
 		CHECK((point.target - point.position).length() < 0.01f);
 		CHECK((point.velocity - hand).length() < 0.1f);
 	}
+}
+
+TEST_CASE("a held point keeps up when the frame's last step is too short to run")
+{
+	const float tick = 1.0f / 60.0f;
+	const float frame = 0.019f;
+	const float simulated = hdt::simulatedTime(frame, tick);
+	REQUIRE(simulated < frame);
+	FreePoint point;
+	btVector3 hand(0, 0, 0);
+	for (int i = 0; i < 200; ++i) {
+		hand += btVector3(370, 0, 0) * frame;
+		point.step((hand - point.target) / simulated, simulated);
+	}
+	CHECK((hand - point.position).length() < 0.01f);
+}
+
+TEST_CASE("the simulated time leaves out only a last step too short to run")
+{
+	const float tick = 1.0f / 60.0f;
+	CHECK(hdt::simulatedTime(0.003f, 0.004f) == 0.0f);
+	CHECK(hdt::simulatedTime(tick, tick) == tick);
+	CHECK(hdt::simulatedTime(0.030f, tick) == 0.030f);
+	CHECK(hdt::simulatedTime(0.019f, tick) == doctest::Approx(tick));
 }
 
 TEST_CASE("a displaced point settles without overshoot at any step")

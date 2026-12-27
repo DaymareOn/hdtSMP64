@@ -56,10 +56,8 @@ namespace hdt
 			for (std::size_t i = 0; i < bones.size(); ++i) {
 				auto& chain = system.m_gripBones[i];
 				const RE::NiNode* node = static_cast<SkyrimBone*>(bones[i].get())->m_node.get();
-				float length = node ? restOffset(*node) : 0.0f;
 				const RE::NiNode* above = node ? node->parent : nullptr;
 				while (above && !byNode.contains(above)) {
-					length += restOffset(*above);
 					above = above->parent;
 				}
 				chain.parent = above ? byNode.at(above) : -1;
@@ -67,10 +65,27 @@ namespace hdt
 					chain.parent = -1;
 					continue;
 				}
-				chain.restLength = system.m_gripBones[chain.parent].restLength + length;
 				const bool parentPinned = bones[chain.parent]->m_rig.isStaticOrKinematicObject();
 				chain.root = parentPinned ? chain.parent : system.m_gripBones[chain.parent].root;
 				chain.top = parentPinned ? static_cast<int>(i) : system.m_gripBones[chain.parent].top;
+			}
+		}
+
+		// Measured for every query, because an actor's scale can change while its system lives.
+		void measureRestLengths(SkyrimSystem& system)
+		{
+			const auto& bones = system.getBones();
+			for (std::size_t i = 0; i < bones.size(); ++i) {
+				auto& chain = system.m_gripBones[i];
+				chain.restLength = 0.0f;
+				if (chain.parent < 0) {
+					continue;
+				}
+				chain.restLength = system.m_gripBones[chain.parent].restLength;
+				const RE::NiNode* top = static_cast<SkyrimBone*>(bones[chain.parent].get())->m_node.get();
+				for (const RE::NiNode* node = static_cast<SkyrimBone*>(bones[i].get())->m_node.get(); node && node != top; node = node->parent) {
+					chain.restLength += restOffset(*node);
+				}
 			}
 		}
 	}
@@ -111,6 +126,7 @@ namespace hdt
 				continue;
 			}
 			buildChains(*system);
+			measureRestLengths(*system);
 			const auto* reference = system->m_skeleton ? system->m_skeleton->GetUserData() : nullptr;
 			const std::uint32_t owner = reference ? reference->GetFormID() : 0;
 			auto& bones = system->getBones();
@@ -249,7 +265,14 @@ namespace hdt
 		}
 	}
 
-	void GripService::beginFrame(float frameTime, const btVector3& offset, const std::vector<RE::BSTSmartPointer<SkinnedMeshSystem>>& systems)
+	void GripService::releaseSystem(std::uint64_t system)
+	{
+		for (auto& hold : m_holds) {
+			hold.used = hold.used && hold.request.system != system;
+		}
+	}
+
+	void GripService::beginFrame(float simulatedTime, const btVector3& offset, const std::vector<RE::BSTSmartPointer<SkinnedMeshSystem>>& systems)
 	{
 		m_offset = offset;
 		for (auto& hold : m_holds) {
@@ -268,7 +291,7 @@ namespace hdt
 				continue;
 			}
 			hold.body = &body;
-			hold.targetVelocity = frameTime > 0.0f ? (toBt(hold.request.target) - hold.target) / frameTime : btVector3(0, 0, 0);
+			hold.targetVelocity = (toBt(hold.request.target) - hold.target) / simulatedTime;
 		}
 	}
 

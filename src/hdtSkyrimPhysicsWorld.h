@@ -110,6 +110,8 @@ namespace hdt
 		SkyrimPhysicsWorld(void);
 		~SkyrimPhysicsWorld(void) noexcept;
 
+		void removeSystemLocked(SkinnedMeshSystem* system);
+
 		std::mutex m_lock;
 
 		std::atomic_bool m_suspended;

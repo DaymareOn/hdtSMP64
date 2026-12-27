@@ -73,6 +73,7 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/PluginGrip.h"
 	"${SOURCE_DIR}/PluginGripAPI.h"
 	"${SOURCE_DIR}/PluginGripPull.h"
+	"${SOURCE_DIR}/hdtSkinnedMesh/hdtStepTime.h"
 	"${SOURCE_DIR}/PluginSizedStruct.h"
 	"${SOURCE_DIR}/PluginTypes.h"
 	"${SOURCE_DIR}/PluginVector.h"

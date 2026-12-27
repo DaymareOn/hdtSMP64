@@ -27,7 +27,9 @@ namespace hdt
 		StrandKind kind = StrandKind::Armor;
 		Vec3 start;  // live world positions
 		Vec3 end;
-		float restLengthStart = 0.0f;  // length of the chain from its root to each end at rest, game units
+		// Length of the node chain at rest from the root to each end, game units. start and end are body origins, so
+		// their distance at rest can differ from it when a bone's mass is off its node.
+		float restLengthStart = 0.0f;
 		float restLengthEnd = 0.0f;
 		Vec3 root;                // live world position of the pinned bone the chain hangs from
 		std::uint32_t owner = 0;  // FormID of the actor wearing it, or 0 when unknown
@@ -75,7 +77,7 @@ namespace hdt
 		virtual void endHold(std::uint32_t handle) = 0;
 		// @brief False, with handle 0, once the hold is released or dead.
 		virtual bool getHoldState(std::uint32_t handle, StrandHoldState& state) = 0;
-		// @brief Releases every hold. hdtSMP64 does it too on a world reset or when a system is rebuilt.
+		// @brief Releases every hold. hdtSMP64 does it too on a world reset, and for the holds of a system that is rebuilt or removed.
 		virtual void endAllHolds() = 0;
 	};
 }

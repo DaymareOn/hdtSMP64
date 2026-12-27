@@ -4,6 +4,7 @@
 #include "Profiling.h"
 #include "WeatherManager.h"
 #include "hdtPhysicsProfiler.h"
+#include "hdtSkinnedMesh/hdtStepTime.h"
 
 #include <LinearMath/btQuickprof.h>
 
@@ -165,7 +166,9 @@ namespace hdt
 			updateActiveState();
 			auto offset = applyTranslationOffset();
 			setTraceFrameOffset(offset);
-			GripService::instance().beginFrame(remainingTimeStep, offset, m_systems);
+			if (const float simulated = simulatedTime(remainingTimeStep, tick); simulated > 0.0f) {
+				GripService::instance().beginFrame(simulated, offset, m_systems);
+			}
 			stepSimulation(remainingTimeStep, 0, tick);
 			restoreTranslationOffset(offset);
 			GripService::instance().endFrame();
@@ -316,6 +319,14 @@ namespace hdt
 	{
 		std::lock_guard<decltype(m_lock)> l(m_lock);
 
+		removeSystemLocked(system);
+	}
+
+	void SkyrimPhysicsWorld::removeSystemLocked(SkinnedMeshSystem* system)
+	{
+		if (const auto* skyrim = dynamic_cast<SkyrimSystem*>(system)) {
+			GripService::instance().releaseSystem(skyrim->m_gripId);
+		}
 		SkinnedMeshWorld::removeSkinnedMeshSystem(system);
 	}
 
@@ -326,7 +337,7 @@ namespace hdt
 		for (int i = 0; i < m_systems.size();) {
 			RE::BSTSmartPointer<SkyrimSystem> s = hdt::make_smart(dynamic_cast<SkyrimSystem*>(m_systems[i].get()));
 			if (s && s->m_skeleton == root) {
-				SkinnedMeshWorld::removeSkinnedMeshSystem(s.get());
+				removeSystemLocked(s.get());
 			}
 
 			else
@@ -468,7 +479,7 @@ namespace hdt
 	RE::BSEventNotifyControl SkyrimPhysicsWorld::ProcessEvent(const Events::ShutdownEvent*, RE::BSTEventSource<Events::ShutdownEvent>*)
 	{
 		while (m_systems.size()) {
-			SkinnedMeshWorld::removeSkinnedMeshSystem(m_systems.back().get());
+			removeSystemLocked(m_systems.back().get());
 		}
 
 		m_tasks.wait();

@@ -20,10 +20,12 @@ namespace hdt
 		bool getHoldState(std::uint32_t handle, StrandHoldState& state) override;
 		void endAllHolds() override;
 		void clear();
+		void releaseSystem(std::uint64_t system);
 
 		// @brief Finds the held bodies and releases dead holds; call before the frame's first step.
+		// @param simulatedTime The time the frame's steps add up to, more than 0.
 		// @param offset What the bodies were moved back by for the step (applyTranslationOffset).
-		void beginFrame(float frameTime, const btVector3& offset, const std::vector<RE::BSTSmartPointer<SkinnedMeshSystem>>& systems);
+		void beginFrame(float simulatedTime, const btVector3& offset, const std::vector<RE::BSTSmartPointer<SkinnedMeshSystem>>& systems);
 		void pull(float timeStep);
 		// @brief Records where the frame left each hold; call once the bodies are back in world space.
 		void endFrame();
