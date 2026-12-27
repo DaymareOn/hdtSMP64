@@ -306,6 +306,7 @@ namespace hdt
 
 		beginTraceIfRequested();
 
+		const float simulatedTime = remainingTimeStep;
 		while (remainingTimeStep > fixedTimeStep) {
 			stepAndTrace(fixedTimeStep);
 			remainingTimeStep -= fixedTimeStep;
@@ -324,7 +325,7 @@ namespace hdt
 		for (auto& system : m_systems)
 			system->projectHardLimits();
 		for (auto& system : m_systems)
-			system->projectWorldContacts(m_traceFrameOffset);
+			system->projectWorldContacts(m_traceFrameOffset, simulatedTime);
 		clearForces();
 
 		_bodies.clear();

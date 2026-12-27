@@ -2,6 +2,7 @@
 
 #include <LinearMath/btVector3.h>
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -49,15 +50,25 @@ namespace hdt
 	}
 
 	// A hem that reaches the ground is carried by it, so its weight no longer pulls it back under its pin: this slides it there.
-	inline btVector3 slideToHang(const btVector3& position, const btVector3& rest, const btVector3& normal, float margin, float restClearance)
+	inline btVector3 slideToHang(const btVector3& position, const btVector3& rest, const btVector3& normal, float margin, float restClearance, float timeStep)
 	{
 		constexpr float kGroundNormalZ = 0.5f;
 		constexpr float kHangStretch = 6.0f;
-		constexpr float kSlidePerStep = 0.02f;
+		constexpr float kSlideRate = 2.0f;
 		if (normal.z() < kGroundNormalZ || restClearance > margin + kHangStretch) {
 			return btVector3(0, 0, 0);
 		}
 		const btVector3 offset = rest - position;
-		return (offset - normal * offset.dot(normal)) * kSlidePerStep;
+		return (offset - normal * offset.dot(normal)) * (1.0f - std::exp(-kSlideRate * timeStep));
+	}
+
+	// Stiff cloth above a hem can push it out as fast as slideToHang brings it back: this is the velocity change that stops it.
+	inline btVector3 stopAgainstSlide(const btVector3& velocity, const btVector3& slide)
+	{
+		const float distance2 = slide.length2();
+		if (distance2 < SIMD_EPSILON) {
+			return btVector3(0, 0, 0);
+		}
+		return slide * (-std::min(velocity.dot(slide), 0.0f) / distance2);
 	}
 }

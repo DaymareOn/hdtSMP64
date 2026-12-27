@@ -40,12 +40,25 @@ TEST_CASE("a spring without a usable length holds nothing")
 TEST_CASE("a hem on the ground slides back under its pin")
 {
 	const btVector3 up(0, 0, 1);
-	btVector3 hem(16, 0, 0);
 	const btVector3 rest(0, 0, -3);
-	for (int i = 0; i < 300; ++i) {
-		hem += slideToHang(hem, rest, up, 0.75f, -3.0f);
-	}
-	CHECK(hem.length() < 0.1f);
-	CHECK(slideToHang({ 16, 0, 0 }, { 0, 0, 20 }, up, 0.75f, 20.0f).length() == 0.0f);
-	CHECK(slideToHang({ 16, 0, 0 }, rest, { 1, 0, 0 }, 0.75f, -3.0f).length() == 0.0f);
+	const auto slideForOneSecond = [&](int framesPerSecond) {
+		btVector3 hem(16, 0, 0);
+		for (int i = 0; i < framesPerSecond; ++i) {
+			hem += slideToHang(hem, rest, up, 0.75f, -3.0f, 1.0f / static_cast<float>(framesPerSecond));
+		}
+		return hem.length();
+	};
+	CHECK(slideForOneSecond(30) < 3.0f);
+	CHECK(slideForOneSecond(30) == doctest::Approx(slideForOneSecond(120)));
+	CHECK(slideToHang({ 16, 0, 0 }, { 0, 0, 20 }, up, 0.75f, 20.0f, 1.0f).length() == 0.0f);
+	CHECK(slideToHang({ 16, 0, 0 }, rest, { 1, 0, 0 }, 0.75f, -3.0f, 1.0f).length() == 0.0f);
+}
+
+TEST_CASE("a hem that slides back stops drifting out and keeps its other motion")
+{
+	const btVector3 slide(-0.5f, 0, 0);
+	const btVector3 drifting(5, 2, 1);
+	CHECK((drifting + stopAgainstSlide(drifting, slide) - btVector3(0, 2, 1)).length() < 0.001f);
+	CHECK(stopAgainstSlide({ -5, 2, 1 }, slide).length() == 0.0f);
+	CHECK(stopAgainstSlide(drifting, { 0, 0, 0 }).length() == 0.0f);
 }
