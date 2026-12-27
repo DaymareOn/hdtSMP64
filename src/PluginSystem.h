@@ -5,6 +5,7 @@
 #include "hdtSkinnedMesh/hdtStiffSpringConstraint.h"
 #include "hdtSkyrimSystem.h"
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -66,7 +67,7 @@ namespace hdt
 		RE::NiPointer<RE::NiNode> m_root;
 		std::string m_physicsFile;
 		std::uint64_t m_gripFlags;
-		bool m_simulated = false;
+		std::atomic<bool> m_simulated = false;
 		std::vector<StiffSpringConstraint*> m_springs;
 		std::vector<std::uint8_t> m_pinned;
 		std::vector<PinnedBody> m_pinnedBodies;
