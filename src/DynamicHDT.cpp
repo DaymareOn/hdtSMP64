@@ -62,7 +62,7 @@ void hdt::util::transferCurrentPosesBetweenSystems(hdt::SkyrimSystem* src, hdt::
 				b2->m_rig.setWorldTransform(newRigTrans);
 				b2->m_rig.setInterpolationWorldTransform(newRigTrans);
 
-				b2->m_currentTransform = b1->m_currentTransform;
+				static_cast<SkyrimBone*>(b2.get())->inheritTransforms(*static_cast<const SkyrimBone*>(b1.get()));
 				btVector3 oldCoM = b1->m_rig.getWorldTransform().getOrigin();
 				btVector3 newCoM = newRigTrans.getOrigin();
 				btVector3 comShift = newCoM - oldCoM;
