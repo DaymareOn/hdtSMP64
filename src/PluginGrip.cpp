@@ -289,8 +289,12 @@ namespace hdt
 				hold.used = false;
 				continue;
 			}
-			hold.body = &body;
 			hold.targetVelocity = gripTargetVelocity(toBt(hold.request.target), hold.target, simulatedTime);
+			if (!finite(fromBt(hold.targetVelocity))) {
+				hold.used = false;
+				continue;
+			}
+			hold.body = &body;
 		}
 	}
 
