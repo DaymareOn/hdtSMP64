@@ -208,8 +208,12 @@ namespace hdt
 		int count = 0;
 		for (int i = 0; i < m_collisionObjects.size(); ++i) {
 			auto rig = btRigidBody::upcast(m_collisionObjects[i]);
-			if (rig) {
-				center += rig->getWorldTransform().getOrigin();
+			if (!rig) {
+				continue;
+			}
+			const btVector3 origin = rig->getWorldTransform().getOrigin();
+			if (std::isfinite(origin.length2())) {
+				center += origin;
 				++count;
 			}
 		}
