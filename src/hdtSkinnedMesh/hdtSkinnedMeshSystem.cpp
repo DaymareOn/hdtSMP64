@@ -109,7 +109,7 @@ namespace hdt
 		return m_contactSegments;
 	}
 
-	void SkinnedMeshSystem::projectWorldContacts(const btVector3& frameOffset)
+	void SkinnedMeshSystem::projectWorldContacts(const btVector3& frameOffset, float timeStep)
 	{
 		constexpr float kMaxEndPush = 64.0f;
 		const auto project = [&](SkinnedMeshBone& bone, const SkinnedMeshBone::WorldPlane& plane, bool end = false) {
@@ -125,7 +125,7 @@ namespace hdt
 				if (end && restClearance < 0.0f) {
 					return;
 				}
-				slide = slideToHang(position, bone.m_worldContactRest, plane.normal, margin, restClearance);
+				slide = slideToHang(position, bone.m_worldContactRest, plane.normal, margin, restClearance, timeStep);
 				margin = std::min(margin, restClearance);
 			}
 			const float penetration = margin - plane.normal.dot(position - plane.point);
@@ -133,7 +133,7 @@ namespace hdt
 				return;
 			}
 			const float inward = std::min(body.getLinearVelocity().dot(plane.normal), 0.0f);
-			shiftBody(body, plane.normal * penetration + slide, plane.normal * -inward);
+			shiftBody(body, plane.normal * penetration + slide, plane.normal * -inward + stopAgainstSlide(body.getLinearVelocity(), slide));
 		};
 
 		for (auto* bone : worldContactBones()) {
