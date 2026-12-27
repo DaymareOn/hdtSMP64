@@ -9,8 +9,9 @@ namespace hdt
 	class PinnedBody
 	{
 	public:
-		void pin(btRigidBody& body)
+		void pin(btRigidBody& body, float scale)
 		{
+			m_scale = scale;
 			m_inverseMass = body.getInvMass();
 			m_inverseInertia = body.getInvInertiaDiagLocal();
 			const int flags = body.getCollisionFlags();
@@ -20,14 +21,16 @@ namespace hdt
 			body.setCollisionFlags(flags | btCollisionObject::CF_KINEMATIC_OBJECT);
 		}
 
-		// @brief False when pin was not called, so there is no mass to give back.
-		bool unpin(btRigidBody& body)
+		// @brief Gives back the mass and inertia the body had, for its scale now. False when pin was not called.
+		bool unpin(btRigidBody& body, float scale)
 		{
 			if (m_inverseMass <= 0.0f) {
 				return false;
 			}
-			body.setMassProps(1.0f / m_inverseMass, btVector3(0, 0, 0));
-			body.setInvInertiaDiagLocal(m_inverseInertia);
+			const float shrink = m_scale / scale;
+			const float shrink3 = shrink * shrink * shrink;
+			body.setMassProps(1.0f / (m_inverseMass * shrink3), btVector3(0, 0, 0));
+			body.setInvInertiaDiagLocal(m_inverseInertia * (shrink3 * shrink * shrink));
 			body.updateInertiaTensor();
 			body.setCollisionFlags(body.getCollisionFlags() & ~btCollisionObject::CF_KINEMATIC_OBJECT);
 			m_inverseMass = 0.0f;
@@ -35,6 +38,7 @@ namespace hdt
 		}
 
 	private:
+		float m_scale = 1.0f;
 		float m_inverseMass = 0.0f;
 		btVector3 m_inverseInertia{ 0, 0, 0 };
 	};

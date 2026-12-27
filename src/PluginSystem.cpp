@@ -75,6 +75,10 @@ namespace hdt
 	void PluginSystem::teardown()
 	{
 		setSimulated(false);
+		{
+			// A PostStepEvent listener may still be reading a system that was not simulated.
+			const auto stepFinished = SkyrimPhysicsWorld::get()->lockSimulation();
+		}
 		meshsep::restoreShapes(m_separated);
 		m_separationDirty = false;
 		m_separationState = MeshSeparationState::None;
@@ -99,7 +103,13 @@ namespace hdt
 		}
 		m_simulated = simulated;
 		if (simulated) {
-			SkyrimPhysicsWorld::get()->addSkinnedMeshSystem(m_system.get());
+			auto* world = SkyrimPhysicsWorld::get();
+			world->addSkinnedMeshSystem(m_system.get());
+			// The world cannot update the constraints of a bone unpinned while the system was out of it.
+			const auto lock = world->lockSimulation();
+			for (auto& b : m_system->getBones()) {
+				world->updateConstraintsForBone(b.get());
+			}
 		} else {
 			SkyrimPhysicsWorld::get()->removeSkinnedMeshSystem(m_system.get());
 		}
@@ -173,7 +183,7 @@ namespace hdt
 		if (b->m_rig.isStaticOrKinematicObject()) {
 			return;
 		}
-		m_pinnedBodies[index].pin(b->m_rig);
+		m_pinnedBodies[index].pin(b->m_rig, b->m_currentTransform.getScale());
 		refreshPinnedBone(*b);
 	}
 
@@ -193,7 +203,7 @@ namespace hdt
 		}
 		m_pinned[index] = 0;
 		b->m_pinTarget.reset();
-		if (m_pinnedBodies[index].unpin(b->m_rig)) {
+		if (m_pinnedBodies[index].unpin(b->m_rig, b->m_currentTransform.getScale())) {
 			refreshPinnedBone(*b);
 		}
 	}
@@ -235,6 +245,7 @@ namespace hdt
 		const btTransform transform(rotation.normalized(), toBt(state.position));
 		b->m_rig.setWorldTransform(transform);
 		b->m_rig.setInterpolationWorldTransform(transform);
+		b->m_rig.updateInertiaTensor();
 		b->m_rig.setLinearVelocity(toBt(state.linearVelocity));
 		b->m_rig.setAngularVelocity(toBt(state.angularVelocity));
 		b->m_rig.setInterpolationLinearVelocity(toBt(state.linearVelocity));
