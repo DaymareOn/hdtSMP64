@@ -23,7 +23,7 @@ namespace hdt
 		std::uint64_t system = 0;
 		std::uint32_t generation = 0;  // reserved; a rebuilt system gets a new id, so a stale id is refused
 		std::uint32_t bone = 0;        // the bone at the end of the segment
-		std::uint32_t strand = 0;      // equal for every segment of one chain below a pinned bone, stable while the system lives
+		std::uint32_t strand = 0;      // equal for every segment of one chain below a pinned bone, stable until the system goes or its bones are pinned or freed
 		StrandKind kind = StrandKind::Armor;
 		Vec3 start;  // live world positions
 		Vec3 end;
