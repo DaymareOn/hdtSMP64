@@ -18,6 +18,9 @@ namespace hdt
 		RE::NiPointer<RE::NiNode> m_skeleton;
 
 	private:
+		btQsTransform readNode();
+
 		int m_forceUpdateType;
+		bool m_invalidNodeLogged = false;
 	};
 }
