@@ -21,6 +21,7 @@ namespace hdt
 		btQsTransform readNode();
 
 		int m_forceUpdateType;
+		btQsTransform m_lastValidNode;
 		bool m_invalidNodeLogged = false;
 	};
 }

@@ -29,17 +29,18 @@ namespace hdt
 		const bool placed = std::isfinite(transform.getOrigin().length2()) && std::isfinite(transform.getBasis().length2());
 		const bool scaled = std::isfinite(scale) && scale > kMinScale;
 		if (placed && scaled) {
+			m_lastValidNode = transform;
 			return transform;
 		}
 		if (!m_invalidNodeLogged) {
 			m_invalidNodeLogged = true;
 			logger::critical("Bone {} has an invalid {}; keeping its last valid one. Another mod may have set it.", m_name.c_str(), placed ? "scale" : "position or rotation");
 		}
-		if (!placed) {
-			return m_currentTransform;
+		if (placed) {
+			transform.setScale(m_lastValidNode.getScale());
+			m_lastValidNode = transform;
 		}
-		transform.setScale(m_currentTransform.getScale());
-		return transform;
+		return m_lastValidNode;
 	}
 
 	void SkyrimBone::readTransform(float timeStep)
