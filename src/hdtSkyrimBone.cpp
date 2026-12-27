@@ -20,11 +20,46 @@ namespace hdt
 		this->m_forceUpdateType = GetForceUpdateTypeFromName(m_name);
 	}
 
+	// One invalid bone would spread to every body in the world, and a scale of 0 would leave the bone broken for good.
+	btQsTransform SkyrimBone::readNode()
+	{
+		constexpr float kMinScale = 1e-6f;
+		auto transform = convertNi(m_node->world);
+		const float scale = transform.getScale();
+		const bool placed = std::isfinite(transform.getOrigin().length2()) && std::isfinite(transform.getBasis().length2());
+		const bool scaled = std::isfinite(scale) && scale > kMinScale;
+		if (placed && scaled) {
+			m_lastValidNode = transform;
+			return transform;
+		}
+		if (!m_invalidNodeLogged) {
+			m_invalidNodeLogged = true;
+			logger::critical("Bone {} has an invalid {}; keeping its last valid one. Another mod may have set it.", m_name.c_str(), placed ? "scale" : "position or rotation");
+		}
+		if (placed) {
+			transform.setScale(m_lastValidNode.getScale());
+			m_lastValidNode = transform;
+		}
+		return m_lastValidNode;
+	}
+
+	void SkyrimBone::inheritTransforms(const SkyrimBone& replaced)
+	{
+		// The rigid body was built for this scale; the next read rescales it from here.
+		const float builtScale = m_currentTransform.getScale();
+		m_currentTransform = replaced.m_currentTransform;
+		m_currentTransform.setScale(builtScale);
+		m_lastValidNode = replaced.m_lastValidNode;
+		if (!m_invalidNodeLogged) {
+			m_lastValidNode.setScale(builtScale);
+		}
+	}
+
 	void SkyrimBone::readTransform(float timeStep)
 	{
 		auto oldScale = m_currentTransform.getScale();
 
-		m_currentTransform = convertNi(m_node->world);
+		m_currentTransform = readNode();
 
 		auto newScale = m_currentTransform.getScale();
 		auto current = m_rig.getWorldTransform();
