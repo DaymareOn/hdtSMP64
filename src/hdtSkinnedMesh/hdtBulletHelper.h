@@ -4,10 +4,14 @@
 #include <btBulletDynamicsCommon.h>
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cassert>
 #include <cfloat>
+#include <cstdint>
 #include <intrin.h>
+#include <mutex>
+#include <vector>
 
 #undef min
 #undef max
