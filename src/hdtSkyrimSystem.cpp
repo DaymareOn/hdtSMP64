@@ -773,6 +773,14 @@ namespace hdt
 			m_reader->skipCurrentElement();
 	}
 
+	void SkyrimSystemCreator::applyBoneSettings(SkyrimBone& bone, const BoneTemplate& boneTemplate)
+	{
+		bone.m_windTwist = boneTemplate.m_windTwist;
+		bone.m_worldContact = boneTemplate.m_worldContact;
+		bone.m_worldContactMargin = boneTemplate.m_worldContactMargin;
+		bone.m_rig.setAngularFactor(boneTemplate.m_angularFactor);
+	}
+
 	SkyrimBone* SkyrimSystemCreator::createBoneFromNodeName(const RE::BSFixedString& bodyName, const RE::BSFixedString& templateName, const bool readTemplate)
 	{
 		auto node = findObjectByName(bodyName);
@@ -787,10 +795,7 @@ namespace hdt
 			bone->m_marginMultipler = boneTemplate.m_marginMultipler;
 			bone->m_gravityFactor = boneTemplate.m_gravityFactor;
 			bone->m_windFactor = boneTemplate.m_windFactor;
-			bone->m_windTwist = boneTemplate.m_windTwist;
-			bone->m_worldContact = boneTemplate.m_worldContact;
-			bone->m_worldContactMargin = boneTemplate.m_worldContactMargin;
-			bone->m_rig.setAngularFactor(boneTemplate.m_angularFactor);
+			applyBoneSettings(*bone, boneTemplate);
 
 			bone->readTransform(RESET_PHYSICS);
 
@@ -839,6 +844,7 @@ namespace hdt
 				if (!bone) {
 					auto defaultBoneInfo = getBoneTemplate("");
 					auto newBone = new SkyrimBone(boneName, node->AsNode(), this->m_skeleton, defaultBoneInfo);
+					applyBoneSettings(*newBone, defaultBoneInfo);
 					m_mesh->m_bones.push_back(hdt::make_smart(newBone));
 					indexBone(newBone);
 					bone = newBone;

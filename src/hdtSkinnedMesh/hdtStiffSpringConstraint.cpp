@@ -46,9 +46,7 @@ namespace hdt
 	bool StiffSpringConstraint::projectMaxLength(float maxLength)
 	{
 		const auto end = [](const SkinnedMeshBone& bone) {
-			const btRigidBody& rig = bone.m_rig;
-			return LengthLimitEnd{ rig.getWorldTransform() * bone.m_rigToLocal.getOrigin(), rig.getLinearVelocity(),
-				freeInverseMass(rig) };
+			return lengthLimitEnd(bone.m_rig, bone.m_rigToLocal.getOrigin());
 		};
 		const auto change = limitLength(end(*m_boneA), end(*m_boneB), maxLength);
 		if (!change) {
