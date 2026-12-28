@@ -21,6 +21,8 @@ namespace hdt
 		float m_stiffness = 0;
 		float m_damping = 0;
 		float m_equilibriumPoint = 0;
+		bool m_hardLimit = false;
+		bool m_correctiveLimit = false;
 		SkinnedMeshBone* m_boneA = nullptr;
 		SkinnedMeshBone* m_boneB = nullptr;
 	};

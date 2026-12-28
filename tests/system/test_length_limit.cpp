@@ -2,6 +2,8 @@
 
 #include "hdtSkinnedMesh/hdtLengthLimit.h"
 
+#include <BulletCollision/CollisionShapes/btSphereShape.h>
+
 using namespace hdt;
 
 namespace
@@ -50,4 +52,19 @@ TEST_CASE("only separating speed is removed, and momentum is kept")
 	const auto closing = limitLength({ { 0, 0, 0 }, { 5, 0, 0 }, 1 }, { { 20, 0, 0 }, { -5, 0, 0 }, 1 }, 10.0f);
 	REQUIRE(closing);
 	CHECK(closing->a.velocityChange.length() == doctest::Approx(0.0f));
+}
+
+TEST_CASE("the speed a spinning body gives the end of its spring is removed")
+{
+	btSphereShape shape(1.0f);
+	btRigidBody body(btRigidBody::btRigidBodyConstructionInfo(1.0f, nullptr, &shape, { 1, 1, 1 }));
+	body.setWorldTransform(btTransform(btQuaternion::getIdentity(), { 12, -1, 0 }));
+	body.setAngularVelocity({ 0, 0, -1 });
+	const auto end = lengthLimitEnd(body, { 0, 1, 0 });
+	CHECK((end.position - btVector3(12, 0, 0)).length() < 0.001f);
+	CHECK((end.velocity - btVector3(1, 0, 0)).length() < 0.001f);
+
+	const auto r = limitLength({ { 0, 0, 0 }, kRest, 0 }, end, 10.0f);
+	REQUIRE(r);
+	CHECK(r->b.velocityChange.x() == doctest::Approx(-1.0f));
 }
