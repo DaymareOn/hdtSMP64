@@ -141,6 +141,8 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/Validator/Utils/hdtNiflyShapeAudit.cpp"
 	"${SOURCE_DIR}/Validator/Utils/hdtNiflyShapeAudit.h"
 	"${SOURCE_DIR}/Validator/Utils/hdtValidatorFamily.h"
+	"${SOURCE_DIR}/CpuCheck/CpuReport.cpp"
+	"${SOURCE_DIR}/CpuCheck/CpuReport.h"
 	"${SOURCE_DIR}/main.h"
 	"${SOURCE_DIR}/main.cpp"
 	"${SOURCE_DIR}/PCH.h")
@@ -194,6 +196,9 @@ add_library("${PROJECT_NAME}" SHARED ${SOURCE_FILES} "${VERSION_HEADER}" "${CMAK
 									 "${ROOT_DIR}/.clang-format" "${ROOT_DIR}/.editorconfig")
 
 target_compile_features("${PROJECT_NAME}" PRIVATE cxx_std_20)
+
+add_subdirectory(CpuCheck)
+target_link_libraries("${PROJECT_NAME}" PRIVATE cpu_check)
 
 if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC")
 	target_compile_options(

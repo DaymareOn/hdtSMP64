@@ -58,6 +58,8 @@ option(BUILD_CONFIG_TESTS "Build the GlobalConfig JSON doctest suite" OFF)
 
 option(BUILD_OWNER_TESTS "Build the external mesh owner doctest suite" OFF)
 
+option(BUILD_CPU_TESTS "Build the CPU check doctest suite" OFF)
+
 # default definitions
 add_definitions(-DBT_USE_SSE_IN_API)
 
@@ -68,7 +70,8 @@ add_subdirectory(src)
 if(BUILD_CONFIG_TESTS
    OR BUILD_VALIDATOR_TESTS
    OR BUILD_OWNER_TESTS
-   OR BUILD_TRACE_TESTS)
+   OR BUILD_TRACE_TESTS
+   OR BUILD_CPU_TESTS)
 	enable_testing()
 endif()
 if(BUILD_CONFIG_TESTS)
@@ -82,6 +85,9 @@ if(BUILD_OWNER_TESTS)
 endif()
 if(BUILD_TRACE_TESTS)
 	add_subdirectory(tests/trace)
+endif()
+if(BUILD_CPU_TESTS)
+	add_subdirectory(tests/cpu)
 endif()
 
 if(BUILD_PATTERN_TESTS)

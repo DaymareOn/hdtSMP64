@@ -1,4 +1,5 @@
 #include "ActorManager.h"
+#include "CpuCheck/CpuReport.h"
 #include "Events.h"
 #include "Hooks.h"
 #include "PluginInterfaceImpl.h"
@@ -622,6 +623,14 @@ bool hdt::RunSMPDebugCommand(const char* buffer, const char* buffer2, const char
 
 namespace
 {
+	void LogCpu()
+	{
+		char name[hdt::cpu::kNameSize];
+		hdt::cpu::readName(name);
+		for (const auto& line : hdt::cpu::describe(name, hdt::cpu::supportAtLoad(), hdt::cpu::loadedBuild()))
+			logger::info("{}", line);
+	}
+
 	void InitializeLog()
 	{
 #ifndef NDEBUG
@@ -781,6 +790,7 @@ extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_s
 	} else {
 		logger::critical("{} v{}-{} ({})"sv, Plugin::NAME, Plugin::VERSION.string(), Plugin::BUILD_INFO, Plugin::AVX_VARIANT);
 	}
+	LogCpu();
 
 	hdt::loadConfig();
 	hdt::logConfig();
