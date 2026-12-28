@@ -75,8 +75,9 @@ namespace hdt
 		Default,
 		// The spring drives its bones back into [min, max].
 		Corrective,
-		// After the frame's last step the bones are moved back to within 1.5% of the maximum distance, whatever the solver left,
-		// and the speed that would pull them apart again is removed. This wins over mesh collisions. Use it for fabric.
+		// After the frame's last step the bones are moved back toward 1.5% over the maximum distance, and the speed that would pull
+		// them apart again is removed. The number of passes is limited, so springs that share bones can stay somewhat longer.
+		// This wins over mesh collisions. Use it for fabric.
 		Hard
 	};
 

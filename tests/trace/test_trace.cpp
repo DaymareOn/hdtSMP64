@@ -385,6 +385,38 @@ TEST_CASE("state: a stiff spring's history is only in the start snapshot")
 	CHECK(readHeader("t_spring_state")["constraints"][0]["oldDiff"].GetDouble() == doctest::Approx(0.75));
 }
 
+TEST_CASE("state: a stiff spring's limit options are recorded, and a change to them too")
+{
+	using namespace repro;
+	Scene scene;
+	scene.bones = { makeBone("A", 1.0f), makeBone("B", 0.0f) };
+	hdt::StiffSpringConstraint spring(scene.bones[0]->m_rig, scene.bones[1]->m_rig, btVector3(0, 0, 0), btVector3(0, 0, 0));
+	spring.m_boneA = scene.bones[0].get();
+	spring.m_boneB = scene.bones[1].get();
+	spring.m_hardLimit = true;
+	scene.constraints.push_back(&spring);
+
+	hdt::TraceRecorder recorder;
+	REQUIRE(scene.begin(recorder, "t_spring_limits", "", 1));
+	spring.m_correctiveLimit = true;
+	spring.setOverrideNumSolverIterations(40);
+	step(recorder, scene.solverInfo);
+
+	const auto header = readHeader("t_spring_limits");
+	const auto& start = header["constraints"][0];
+	CHECK(start["hardLimit"].GetBool());
+	CHECK_FALSE(start["correctiveLimit"].GetBool());
+	CHECK(start["solverIterations"].GetInt() == -1);
+	const auto bin = readBin("t_spring_limits");
+	REQUIRE((readAt<uint32_t>(bin, 20) & 2) != 0);
+	rapidjson::Document state;
+	state.Parse(bin.data() + 28, readAt<uint32_t>(bin, 24));
+	REQUIRE(state.IsObject());
+	const auto& value = state["constraints"][0]["value"];
+	CHECK(value["correctiveLimit"].GetBool());
+	CHECK(value["solverIterations"].GetInt() == 40);
+}
+
 TEST_CASE("filter: the constraint holding a selected bone and its anchor are kept, the anchor marked boundary")
 {
 	using namespace repro;

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <LinearMath/btVector3.h>
+#include <BulletDynamics/Dynamics/btRigidBody.h>
 
 #include <algorithm>
 #include <cmath>
@@ -14,6 +14,13 @@ namespace hdt
 		btVector3 velocity;
 		float inverseMass;  // 0 for an end that does not move
 	};
+
+	// @brief The end of a spring held at localPoint of a body. A body that spins moves that point too.
+	inline LengthLimitEnd lengthLimitEnd(const btRigidBody& body, const btVector3& localPoint)
+	{
+		const btVector3 arm = body.getWorldTransform().getBasis() * localPoint;
+		return { body.getWorldTransform().getOrigin() + arm, body.getVelocityInLocalPoint(arm), body.isStaticOrKinematicObject() ? 0.0f : body.getInvMass() };
+	}
 
 	struct LengthLimitChange
 	{
