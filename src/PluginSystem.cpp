@@ -404,8 +404,11 @@ namespace hdt
 		}
 		auto* s = m_springs[index];
 		s->m_correctiveLimit = options.limitMode == SpringLimitMode::Corrective;
-		s->m_hardLimit = options.limitMode == SpringLimitMode::Hard;
-		m_system->markHardLimitsDirty();
+		const bool hardLimit = options.limitMode == SpringLimitMode::Hard;
+		if (s->m_hardLimit != hardLimit) {
+			s->m_hardLimit = hardLimit;
+			m_system->markHardLimitsDirty();
+		}
 		s->overrideSolverIterations(options.solverIterations);
 	}
 
