@@ -35,7 +35,7 @@ namespace hdt
 	};
 
 	// @brief Brings two ends back within maxLength, split by inverse mass, and removes the speed that would pull them apart.
-	// Nothing when they are within it already or neither can move.
+	// Nothing when they are within it already, neither can move, or maxLength is 0.
 	inline std::optional<LengthLimitResult> limitLength(const LengthLimitEnd& a, const LengthLimitEnd& b, float maxLength)
 	{
 		const float inverseMassSum = a.inverseMass + b.inverseMass;
