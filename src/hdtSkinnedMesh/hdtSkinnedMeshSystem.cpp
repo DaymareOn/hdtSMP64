@@ -62,6 +62,7 @@ namespace hdt
 
 	const std::vector<SkinnedMeshBone*>& SkinnedMeshSystem::worldContactBones()
 	{
+		rebuildSpringLists();
 		if (m_contactBonesDirty) {
 			m_contactBonesDirty = false;
 			m_contactBones.clear();
@@ -103,10 +104,13 @@ namespace hdt
 	void SkinnedMeshSystem::projectWorldContacts(const btVector3& frameOffset, float timeStep)
 	{
 		constexpr float kMaxEndPush = 64.0f;
-		const auto project = [&](SkinnedMeshBone& bone, const SkinnedMeshBone::WorldPlane& plane, bool end = false) {
+		constexpr int kPlanePasses = 4;
+		constexpr float kSettled = 0.01f;
+		// Returns whether the bone moved, so that the planes before this one need another look.
+		const auto project = [&](SkinnedMeshBone& bone, const SkinnedMeshBone::WorldPlane& plane, bool maySlide = true, bool end = false) {
 			btRigidBody& body = bone.m_rig;
 			if (!plane.valid || body.isStaticOrKinematicObject()) {
-				return;
+				return false;
 			}
 			float margin = bone.m_worldContactMargin;
 			const btVector3 position = body.getWorldTransform().getOrigin() + frameOffset;
@@ -114,17 +118,20 @@ namespace hdt
 			if (bone.m_worldContactRestKnown) {
 				const float restClearance = plane.normal.dot(bone.m_worldContactRest - plane.point);
 				if (end && restClearance < 0.0f) {
-					return;
+					return false;
 				}
-				slide = slideToHang(position, bone.m_worldContactRest, plane.normal, margin, restClearance, timeStep);
+				if (maySlide) {
+					slide = slideToHang(position, bone.m_worldContactRest, plane.normal, margin, restClearance, timeStep);
+				}
 				margin = std::min(margin, restClearance);
 			}
 			const float penetration = margin - plane.normal.dot(position - plane.point);
 			if (penetration < 0.0f || (end && penetration > kMaxEndPush)) {
-				return;
+				return false;
 			}
 			const float inward = std::min(body.getLinearVelocity().dot(plane.normal), 0.0f);
 			shiftBody(body, plane.normal * penetration + slide, plane.normal * -inward + stopAgainstSlide(body.getLinearVelocity(), slide));
+			return penetration > kSettled || slide.length2() > kSettled * kSettled;
 		};
 
 		for (auto* bone : worldContactBones()) {
@@ -135,9 +142,14 @@ namespace hdt
 			if (body.isStaticOrKinematicObject()) {
 				continue;
 			}
-			project(*bone, bone->m_worldPlane);
-			for (const auto& plane : bone->m_worldExtraPlanes) {
-				project(*bone, plane);
+			for (int pass = 0; pass < kPlanePasses; ++pass) {
+				bool moved = project(*bone, bone->m_worldPlane, pass == 0);
+				for (const auto& plane : bone->m_worldExtraPlanes) {
+					moved |= project(*bone, plane, pass == 0);
+				}
+				if (!moved) {
+					break;
+				}
 			}
 		}
 
@@ -146,8 +158,8 @@ namespace hdt
 			if (!plane.valid || !segment.boneA->m_worldContactEnabled || !segment.boneB->m_worldContactEnabled) {
 				continue;
 			}
-			project(*segment.boneA, plane, true);
-			project(*segment.boneB, plane, true);
+			project(*segment.boneA, plane, true, true);
+			project(*segment.boneB, plane, true, true);
 			btRigidBody& bodyA = segment.boneA->m_rig;
 			btRigidBody& bodyB = segment.boneB->m_rig;
 			const float weightA = 1.0f - segment.t;
@@ -176,9 +188,13 @@ namespace hdt
 		}
 
 		for (auto* bone : m_contactBones) {
-			if (bone->m_worldContactEnabled) {
+			for (int pass = 0; bone->m_worldContactEnabled && pass < kPlanePasses; ++pass) {
+				bool moved = false;
 				for (const auto& plane : bone->m_worldBackstops) {
-					project(*bone, plane);
+					moved |= project(*bone, plane, pass == 0);
+				}
+				if (!moved) {
+					break;
 				}
 			}
 		}

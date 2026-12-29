@@ -431,8 +431,14 @@ namespace hdt
 		// The pose a mesh starts in can be far from how it hangs, so a pinned bone rests straight below its pin.
 		void learnRests(SkinnedMeshSystem& system)
 		{
+			constexpr float kScaleChanged = 0.01f;
 			const auto& contacts = system.worldContactBones();
 			for (auto* bone : contacts) {
+				// The springs scale with their bones, and the length the bone hangs at with them.
+				const float scale = bone->m_currentTransform.getScale();
+				if (bone->m_worldHangLearned && std::abs(scale - bone->m_worldHangScale) > kScaleChanged * bone->m_worldHangScale) {
+					bone->forgetWorldRest();
+				}
 				if (!bone->m_worldContactPin) {
 					continue;
 				}
@@ -480,6 +486,7 @@ namespace hdt
 				}
 				bone->m_worldContactRestKnown = hang.pin >= 0 || !bone->m_worldHung;
 				bone->m_worldHangLearned = true;
+				bone->m_worldHangScale = bone->m_currentTransform.getScale();
 			}
 		}
 

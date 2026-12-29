@@ -158,7 +158,8 @@ namespace hdt
 
 	void PluginSystem::refreshPinnedBone(SkyrimBone& target)
 	{
-		m_system->m_gripBones.clear();  // the grip chains start below pinned bones
+		m_system->m_gripBones.clear();    // the grip chains start below pinned bones
+		m_system->markHardLimitsDirty();  // and so does what world contact knows about where bones hang
 		zeroMotion(target.m_rig);
 		SkyrimPhysicsWorld::get()->updateConstraintsForBone(&target);
 	}
