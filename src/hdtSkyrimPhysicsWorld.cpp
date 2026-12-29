@@ -3,8 +3,10 @@
 #include "PluginInterfaceImpl.h"
 #include "Profiling.h"
 #include "WeatherManager.h"
+#include "hdtCapsuleCollider.h"
 #include "hdtPhysicsProfiler.h"
 #include "hdtSkinnedMesh/hdtStepTime.h"
+#include "hdtWorldContact.h"
 
 #include <LinearMath/btQuickprof.h>
 
@@ -127,6 +129,9 @@ namespace hdt
 				// at the cost of additional simulations.
 				const auto remainingTimeStep = std::min(m_accumulatedInterval, tick * m_maxSubSteps);
 
+				WorldContactSampler::update(m_accumulatedInterval, m_systems);
+				CapsuleColliders::instance().update(m_accumulatedInterval);
+
 				readTransform(remainingTimeStep);
 
 				m_resetPc -= m_resetPc > 0;
@@ -138,6 +143,8 @@ namespace hdt
 				HDT_PLOT("hdtSMP64/RigidBodies", static_cast<int64_t>(m_nonStaticRigidBodies.size()));
 				HDT_PLOT("hdtSMP64/ActiveSkeletons", static_cast<int64_t>(ActorManager::instance()->activeSkeletons));
 			}
+		} else {
+			CapsuleColliders::instance().forgetMotion();
 		}
 	}
 
@@ -354,6 +361,8 @@ namespace hdt
 		std::lock_guard<decltype(m_lock)> l(m_lock);
 		for (auto& i : m_systems)
 			i->readTransform(i->prepareForRead(RESET_PHYSICS));
+		WorldContactSampler::reset(m_systems);
+		CapsuleColliders::instance().forgetMotion();
 		GripService::instance().clear();
 	}
 
@@ -391,8 +400,11 @@ namespace hdt
 		if (interval > FLT_EPSILON && !m_suspended && !m_systems.empty()) {
 			doUpdate(interval);
 			steppedInterval = interval;
-		} else if (m_suspended && !m_loading) {
-			writeTransform();
+		} else {
+			CapsuleColliders::instance().forgetMotion();
+			if (m_suspended && !m_loading) {
+				writeTransform();
+			}
 		}
 
 		if (m_doMetrics) {

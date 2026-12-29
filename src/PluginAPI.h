@@ -81,6 +81,21 @@ namespace hdt
 	using IFrameSyncListener = RE::BSTEventSink<PluginFrameSyncEvent>;
 	using IShutdownListener = RE::BSTEventSink<PluginShutdownEvent>;
 
+	struct CapsuleColliderDesc
+	{
+		// Set to sizeof(CapsuleColliderDesc). A smaller size from an older header is accepted.
+		std::uint32_t size{ sizeof(CapsuleColliderDesc) };
+		// The collider follows this node's world transform, scale included. The collider keeps it alive until removed.
+		RE::NiAVObject* node{ nullptr };
+		// Segment endpoints in the node's local space, in game units before the node's scale.
+		Vec3 a;
+		Vec3 b;
+		// Radius in game units before the node's scale.
+		float radius{ 0.0f };
+		// Also test the positions the capsule passed through since the last frame (up to 64), so a fast weapon cannot skip a bone.
+		bool sweep{ false };
+	};
+
 	class PluginInterface
 	{
 	public:
@@ -175,8 +190,22 @@ namespace hdt
 
 		// @brief Revision of the XML features this build understands: 1 adds <limit-mode> and <solver-iterations> on a
 		// stiffspring-constraint; 2 adds <angular-factor> and <wind-twist> on a bone; 3
-		// adds <limit-mode>hard</limit-mode>. An older build skips unknown XML tags with a warning, so a plugin whose assets need a
-		// tag compares this with the revision it requires and refuses to start, instead of running with the tag ignored.
+		// adds <limit-mode>hard</limit-mode>; 4 adds <world-contact> and <world-contact-margin> on a bone. An older build
+		// skips unknown XML tags with a warning, so a plugin whose assets need a tag compares this with the revision it
+		// requires and refuses to start, instead of running with the tag ignored.
 		virtual std::uint32_t getXmlSchemaVersion() const = 0;
+
+		// @brief Attaches a capsule to a scene node. Free bones of plugin systems are pushed out of it each frame, and
+		// take the speed of the capsule where it moves into them. Bones of actor armor and hair are not affected. Hard
+		// spring limits and world contact act after capsules and win over them. Main thread, from a PluginFrameEvent
+		// listener; blocks until a running step finishes. Returns a handle, or 0 for a null node, a non-finite or
+		// non-positive size, or when 64 capsules already exist.
+		virtual std::uint32_t addCapsuleCollider(const CapsuleColliderDesc& desc) = 0;
+		// @brief Changes the capsule's node-local endpoints and radius. Same context as addCapsuleCollider. An unknown
+		// handle does nothing.
+		virtual void setCapsuleCollider(std::uint32_t handle, const Vec3& a, const Vec3& b, float radius) = 0;
+		// @brief Removes the capsule and releases its node. Same context as addCapsuleCollider. An unknown handle does
+		// nothing. Capsules left at shutdown are removed by hdtSMP64.
+		virtual void removeCapsuleCollider(std::uint32_t handle) = 0;
 	};
 }

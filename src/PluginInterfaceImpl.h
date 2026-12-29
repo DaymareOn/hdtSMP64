@@ -44,11 +44,14 @@ namespace hdt
 
 		virtual IGripService* getGripService() override;
 
-		virtual std::uint32_t getXmlSchemaVersion() const override { return 3; }
+		virtual std::uint32_t getXmlSchemaVersion() const override { return 4; }
 		virtual bool isLoading() const override;
 		virtual void addBeforeWriteListener(IBeforeWriteListener* l) override;
 		virtual void removeBeforeWriteListener(IBeforeWriteListener* l) override;
 		virtual IPluginSystem* createSystem(RE::NiNode* root, const SystemOptions& options) override;
+		virtual std::uint32_t addCapsuleCollider(const CapsuleColliderDesc& desc) override;
+		virtual void setCapsuleCollider(std::uint32_t handle, const Vec3& a, const Vec3& b, float radius) override;
+		virtual void removeCapsuleCollider(std::uint32_t handle) override;
 
 		bool simulationRequested() const { return m_simulatedSystems.load(std::memory_order_relaxed) > 0; }
 		void countSimulatedSystem(int delta) { m_simulatedSystems.fetch_add(delta, std::memory_order_relaxed); }

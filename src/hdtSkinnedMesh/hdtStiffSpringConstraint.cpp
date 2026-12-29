@@ -53,16 +53,9 @@ namespace hdt
 			return false;
 		}
 		const auto move = [](btRigidBody& rig, const LengthLimitChange& change) {
-			if (rig.isStaticOrKinematicObject()) {
-				return;
+			if (!rig.isStaticOrKinematicObject()) {
+				shiftBody(rig, change.offset, change.velocityChange);
 			}
-			btTransform transform = rig.getWorldTransform();
-			transform.setOrigin(transform.getOrigin() + change.offset);
-			rig.setWorldTransform(transform);
-			rig.setInterpolationWorldTransform(transform);
-			const btVector3 velocity = rig.getLinearVelocity() + change.velocityChange;
-			rig.setLinearVelocity(velocity);
-			rig.setInterpolationLinearVelocity(velocity);
 		};
 		move(m_boneA->m_rig, change->a);
 		move(m_boneB->m_rig, change->b);

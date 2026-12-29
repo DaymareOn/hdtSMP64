@@ -44,6 +44,7 @@ namespace hdt
 		void setMassScale(std::uint32_t index, float scale) override;
 		void applyCentralImpulse(std::uint32_t index, const Vec3& impulse) override;
 		void applyForceField(const ForceField& field) override;
+		void setWorldContactEnabled(std::uint32_t index, bool enabled) override;
 		void applyCentralForce(std::uint32_t index, const Vec3& force) override;
 		void setAngularFactor(std::uint32_t index, const Vec3& factor) override;
 

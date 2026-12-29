@@ -1,6 +1,6 @@
 #pragma once
 
-#include <BulletDynamics/Dynamics/btRigidBody.h>
+#include "hdtBulletHelper.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,7 +19,7 @@ namespace hdt
 	inline LengthLimitEnd lengthLimitEnd(const btRigidBody& body, const btVector3& localPoint)
 	{
 		const btVector3 arm = body.getWorldTransform().getBasis() * localPoint;
-		return { body.getWorldTransform().getOrigin() + arm, body.getVelocityInLocalPoint(arm), body.isStaticOrKinematicObject() ? 0.0f : body.getInvMass() };
+		return { body.getWorldTransform().getOrigin() + arm, body.getVelocityInLocalPoint(arm), freeInverseMass(body) };
 	}
 
 	struct LengthLimitChange

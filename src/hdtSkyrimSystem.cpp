@@ -586,6 +586,16 @@ namespace hdt
 					cinfo.m_windFactor = std::max(m_reader->readFloat(), 0.0f);
 				} else if (name == "wind-twist") {
 					cinfo.m_windTwist = std::max(m_reader->readFloat(), 0.0f);
+				} else if (name == "world-contact") {
+					const auto mode = m_reader->readText();
+					cinfo.m_worldContact = mode == "surface" ? SkinnedMeshBone::WorldContact::Surface :
+					                       mode == "floor"   ? SkinnedMeshBone::WorldContact::Floor :
+					                                           SkinnedMeshBone::WorldContact::None;
+					if (cinfo.m_worldContact == SkinnedMeshBone::WorldContact::None && mode != "none") {
+						logger::warn("unknown world-contact - {}", mode);
+					}
+				} else if (name == "world-contact-margin") {
+					cinfo.m_worldContactMargin = btClamped(m_reader->readFloat(), 0.0f, 100.0f);
 				} else if (name == "angular-factor") {
 					cinfo.m_angularFactor = m_reader->readVector3();
 				} else {
@@ -766,6 +776,8 @@ namespace hdt
 	void SkyrimSystemCreator::applyBoneSettings(SkyrimBone& bone, const BoneTemplate& boneTemplate)
 	{
 		bone.m_windTwist = boneTemplate.m_windTwist;
+		bone.m_worldContact = boneTemplate.m_worldContact;
+		bone.m_worldContactMargin = boneTemplate.m_worldContactMargin;
 		bone.m_rig.setAngularFactor(boneTemplate.m_angularFactor);
 	}
 

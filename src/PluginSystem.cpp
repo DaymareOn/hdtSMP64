@@ -57,6 +57,7 @@ namespace hdt
 			spring->m_scaleA = spring->m_boneA->m_currentTransform.getScale();
 			spring->m_scaleB = spring->m_boneB->m_currentTransform.getScale();
 		}
+		m_system->m_capsuleCollisions = true;
 		if (m_gripFlags & kGripBones) {
 			m_system->m_gripKind = StrandKind::Plugin;
 		}
@@ -157,7 +158,8 @@ namespace hdt
 
 	void PluginSystem::refreshPinnedBone(SkyrimBone& target)
 	{
-		m_system->m_gripBones.clear();  // the grip chains start below pinned bones
+		m_system->m_gripBones.clear();    // the grip chains start below pinned bones
+		m_system->markHardLimitsDirty();  // and so does what world contact knows about where bones hang
 		zeroMotion(target.m_rig);
 		SkyrimPhysicsWorld::get()->updateConstraintsForBone(&target);
 	}
@@ -245,7 +247,7 @@ namespace hdt
 	float PluginSystem::getInverseMass(std::uint32_t index) const
 	{
 		auto* b = bone(index);
-		return b && !b->m_rig.isStaticOrKinematicObject() ? b->m_rig.getInvMass() : 0.0f;
+		return b ? freeInverseMass(b->m_rig) : 0.0f;
 	}
 
 	void PluginSystem::setMassScale(std::uint32_t index, float scale)
@@ -270,6 +272,16 @@ namespace hdt
 	{
 		if (auto* b = bone(index); b && finite(impulse)) {
 			b->m_rig.applyCentralImpulse(toBt(impulse));
+		}
+	}
+
+	void PluginSystem::setWorldContactEnabled(std::uint32_t index, bool enabled)
+	{
+		if (auto* b = bone(index)) {
+			b->m_worldContactEnabled = enabled;
+			if (!enabled) {
+				b->clearWorldPlanes();
+			}
 		}
 	}
 
@@ -386,8 +398,11 @@ namespace hdt
 		}
 		auto* s = m_springs[index];
 		s->m_correctiveLimit = options.limitMode == SpringLimitMode::Corrective;
-		s->m_hardLimit = options.limitMode == SpringLimitMode::Hard;
-		m_system->markHardLimitsDirty();
+		const bool hardLimit = options.limitMode == SpringLimitMode::Hard;
+		if (s->m_hardLimit != hardLimit) {
+			s->m_hardLimit = hardLimit;
+			m_system->markHardLimitsDirty();
+		}
 		s->overrideSolverIterations(options.solverIterations);
 	}
 

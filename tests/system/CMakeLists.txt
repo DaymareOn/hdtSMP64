@@ -8,9 +8,13 @@ add_executable(
 	system_tests
 	"${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/test_force_field.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/test_hang.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/test_length_limit.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/test_pinned_body.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/test_segment_push.cpp"
+	"${SOURCE_DIR}/hdtSkinnedMesh/hdtHang.h"
 	"${SOURCE_DIR}/hdtSkinnedMesh/hdtLengthLimit.h"
+	"${SOURCE_DIR}/hdtSkinnedMesh/hdtSegmentPush.h"
 	"${SOURCE_DIR}/PluginForceField.h"
 	"${SOURCE_DIR}/PluginPinnedBody.h"
 	"${SOURCE_DIR}/PluginVector.h")
