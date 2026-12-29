@@ -253,6 +253,15 @@ namespace hdt
 			       (normal.dot(bone->m_worldContactRest - point) < -kRestSlack || coversRecess(bone, point, normal));
 		}
 
+		bool restBehind(const SkinnedMeshSystem::ContactSegment& segment, const btVector3& point, const btVector3& normal)
+		{
+			const auto* a = segment.boneA;
+			const auto* b = segment.boneB;
+			const btVector3 rest = (a->m_worldContactRest + b->m_worldContactRest) * 0.5f;
+			return (a->m_worldContactRestKnown && b->m_worldContactRestKnown && normal.dot(rest - point) < -kRestSlack) ||
+			       coversRecess(a, point, normal) || coversRecess(b, point, normal);
+		}
+
 		bool samePlane(const SkinnedMeshBone::WorldPlane& plane, const btVector3& point, const btVector3& normal)
 		{
 			return plane.valid && plane.normal.dot(normal) > kSamePlaneDot && std::abs(normal.dot(point - plane.point)) < kSamePlaneOffset;
@@ -678,7 +687,7 @@ namespace hdt
 				plane.age += timeStep;
 				const btVector3 a = segment.boneA->m_rig.getWorldTransform().getOrigin();
 				const btVector3 b = segment.boneB->m_rig.getWorldTransform().getOrigin();
-				if (plane.valid && plane.age > (plane.fixed ? kFixedPlaneMaxAge : kPlaneMaxAge)) {
+				if (plane.valid && (plane.age > (plane.fixed ? kFixedPlaneMaxAge : kPlaneMaxAge) || restBehind(segment, plane.point, plane.normal))) {
 					plane.valid = false;
 				}
 				const bool bothFixed = segment.boneA->m_rig.isStaticOrKinematicObject() && segment.boneB->m_rig.isStaticOrKinematicObject();
@@ -716,10 +725,7 @@ namespace hdt
 				segment.previousA = a;
 				segment.previousB = b;
 				Hit hit;
-				const btVector3 rest = (segment.boneA->m_worldContactRest + segment.boneB->m_worldContactRest) * 0.5f;
-				const bool restKnown = segment.boneA->m_worldContactRestKnown && segment.boneB->m_worldContactRestKnown;
-				if (castSolid(world, a, b, visibility, picks, hit) && !(restKnown && hit.normal.dot(rest - hit.point) < -kRestSlack) &&
-					!coversRecess(segment.boneA, hit.point, hit.normal) && !coversRecess(segment.boneB, hit.point, hit.normal)) {
+				if (castSolid(world, a, b, visibility, picks, hit) && !restBehind(segment, hit.point, hit.normal)) {
 					setPlane(plane, hit.point, hit.normal, hit.fixed);
 					segment.t = std::clamp(along.dot(hit.point - a) / (length * length), 0.0f, 1.0f);
 				} else {
