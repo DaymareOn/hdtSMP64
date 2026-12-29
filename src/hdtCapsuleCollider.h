@@ -20,6 +20,8 @@ namespace hdt
 
 		// Reads every node's transform. Main thread, with the simulation lock held and no step running.
 		void update(float timeStep);
+		// The next update starts from where the nodes are then, with no sweep or speed. Same context as update.
+		void forgetMotion();
 		void project(SkinnedMeshSystem& system, const btVector3& frameOffset) const;
 
 	private:

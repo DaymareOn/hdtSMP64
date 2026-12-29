@@ -14,7 +14,7 @@ namespace hdt
 	namespace
 	{
 		constexpr std::size_t kMaxCapsules = 64;
-		constexpr int kMaxSweepSamples = 8;
+		constexpr int kMaxSweepSamples = 64;
 		constexpr float kMinStepTime = 0.0001f;
 		constexpr float kMinScale = 0.0001f;
 		// A node that moves farther than this in one step was teleported (a load, a fast travel): it left nothing to sweep.
@@ -61,10 +61,12 @@ namespace hdt
 		auto lock = SkyrimPhysicsWorld::get()->lockSimulation();
 		for (auto& capsule : m_capsules) {
 			if (capsule.handle == handle) {
-				capsule.localA = toBt(a);
-				capsule.localB = toBt(b);
+				const btVector3 localA = toBt(a);
+				const btVector3 localB = toBt(b);
+				capsule.placed = capsule.placed && localA == capsule.localA && localB == capsule.localB;
+				capsule.localA = localA;
+				capsule.localB = localB;
 				capsule.radius = radius;
-				capsule.placed = false;
 				return;
 			}
 		}
@@ -80,6 +82,13 @@ namespace hdt
 	{
 		auto lock = SkyrimPhysicsWorld::get()->lockSimulation();
 		m_capsules.clear();
+	}
+
+	void CapsuleColliders::forgetMotion()
+	{
+		for (auto& capsule : m_capsules) {
+			capsule.placed = false;
+		}
 	}
 
 	void CapsuleColliders::update(float timeStep)
@@ -146,7 +155,7 @@ namespace hdt
 		for (auto& bone : bones) {
 			systemRadius2 = std::max(systemRadius2, (bone->m_rig.getWorldTransform().getOrigin() + frameOffset - center).length2());
 		}
-		const float systemRadius = std::sqrt(systemRadius2);
+		float systemRadius = std::sqrt(systemRadius2);
 		const auto& springs = system.springs();
 
 		for (const auto& capsule : m_capsules) {
@@ -181,8 +190,9 @@ namespace hdt
 						return;
 					}
 					const float distance = std::sqrt(distance2);
-					away = distance2 > kMinVectorLength2 ? away / distance : btVector3(0, 0, 1);
+					away = distance2 > kMinVectorLength2 ? away / distance : separatingDirection(b - a, pb - pa);
 					const float depth = capsule.worldRadius - distance;
+					systemRadius += depth * std::max(shares->a, shares->b);
 					const btVector3 springVelocity = bodyB ? bodyA.getLinearVelocity().lerp(bodyB->getLinearVelocity(), t) : bodyA.getLinearVelocity();
 					const float inward = std::min((springVelocity - capsule.velocityA.lerp(capsule.velocityB, s)).dot(away), 0.0f);
 					if (shares->a > 0.0f) {

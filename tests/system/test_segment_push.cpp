@@ -75,3 +75,19 @@ TEST_CASE("a segment that cannot move takes no push")
 	CHECK_FALSE(shareSegmentPush(0.5f, 0.0f, 0.0f));
 	CHECK_FALSE(shareSegmentPush(0.0f, 0.0f, 1.0f));
 }
+
+TEST_CASE("touching segments are taken apart across both of them")
+{
+	const btVector3 directions[] = { { 20, 0, 0 }, { 0, 0, 20 }, { 0, 0, -3 }, { 1, 2, 3 }, { 0.1f, 0, 5 }, { -20, 0, 0 } };
+	for (const auto& a : directions) {
+		for (const auto& b : directions) {
+			const btVector3 away = separatingDirection(a, b);
+			CHECK(away.length() == doctest::Approx(1.0f));
+			CHECK(std::abs(away.dot(a.normalized())) < 1e-3f);
+			CHECK(std::abs(away.dot(b.normalized())) < 1e-3f);
+		}
+		const btVector3 none(0, 0, 0);
+		CHECK(std::abs(separatingDirection(a, none).dot(a.normalized())) < 1e-3f);
+	}
+	CHECK(separatingDirection({ 0, 0, 0 }, { 0, 0, 0 }).z() == 1.0f);
+}

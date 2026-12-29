@@ -63,6 +63,7 @@ namespace hdt
 		const SkinnedMeshBone* m_worldContactPin = nullptr;
 		btVector3 m_worldContactPinOrigin{ 0, 0, 0 };
 		bool m_worldHangLearned = false;
+		float m_worldHangScale = 1.0f;
 		// Set once a pin has held the bone: when it is torn off it has no place to hang any more.
 		bool m_worldHung = false;
 		void forgetBackstops()
