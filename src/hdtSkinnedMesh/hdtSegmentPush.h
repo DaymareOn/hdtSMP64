@@ -3,6 +3,7 @@
 #include "PluginVector.h"
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 
 namespace hdt
@@ -38,6 +39,24 @@ namespace hdt
 			return { onFirst(end), end };
 		}
 		return { s, t };
+	}
+
+	// @brief A unit direction that takes two touching segments apart, given along each of them. Either may have no length.
+	inline btVector3 separatingDirection(const btVector3& along1, const btVector3& along2)
+	{
+		constexpr float kParallel = 1.0e-6f;
+		const btVector3 across = along1.cross(along2);
+		if (across.length2() > kParallel * along1.length2() * along2.length2()) {
+			return across.normalized() * (across.z() < 0.0f ? -1.0f : 1.0f);
+		}
+		const btVector3 up(0, 0, 1);
+		const btVector3& longer = along1.length2() > along2.length2() ? along1 : along2;
+		if (longer.length2() <= kMinVectorLength2) {
+			return up;
+		}
+		const btVector3 along = longer.normalized();
+		const btVector3 side = std::abs(along.z()) < 0.9f ? up : btVector3(1, 0, 0);
+		return (side - along * side.dot(along)).normalized();
 	}
 
 	struct SegmentShares

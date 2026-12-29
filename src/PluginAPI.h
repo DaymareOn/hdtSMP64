@@ -92,7 +92,7 @@ namespace hdt
 		Vec3 b;
 		// Radius in game units before the node's scale.
 		float radius{ 0.0f };
-		// Also test the positions the capsule passed through since the last frame (up to 8), so a fast weapon cannot skip a bone.
+		// Also test the positions the capsule passed through since the last frame (up to 64), so a fast weapon cannot skip a bone.
 		bool sweep{ false };
 	};
 
@@ -196,9 +196,10 @@ namespace hdt
 		virtual std::uint32_t getXmlSchemaVersion() const = 0;
 
 		// @brief Attaches a capsule to a scene node. Free bones of plugin systems are pushed out of it each frame, and
-		// take the speed of the capsule where it moves into them. Bones of actor armor and hair are not affected. Main
-		// thread, from a PluginFrameEvent listener; blocks until a running step finishes. Returns a handle, or 0 for a
-		// null node, a non-finite or non-positive size, or when 64 capsules already exist.
+		// take the speed of the capsule where it moves into them. Bones of actor armor and hair are not affected. Hard
+		// spring limits and world contact act after capsules and win over them. Main thread, from a PluginFrameEvent
+		// listener; blocks until a running step finishes. Returns a handle, or 0 for a null node, a non-finite or
+		// non-positive size, or when 64 capsules already exist.
 		virtual std::uint32_t addCapsuleCollider(const CapsuleColliderDesc& desc) = 0;
 		// @brief Changes the capsule's node-local endpoints and radius. Same context as addCapsuleCollider. An unknown
 		// handle does nothing.

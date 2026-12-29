@@ -360,6 +360,7 @@ namespace hdt
 		for (auto& i : m_systems)
 			i->readTransform(i->prepareForRead(RESET_PHYSICS));
 		WorldContactSampler::reset(m_systems);
+		CapsuleColliders::instance().forgetMotion();
 		GripService::instance().clear();
 	}
 
@@ -397,8 +398,11 @@ namespace hdt
 		if (interval > FLT_EPSILON && !m_suspended && !m_systems.empty()) {
 			doUpdate(interval);
 			steppedInterval = interval;
-		} else if (m_suspended && !m_loading) {
-			writeTransform();
+		} else {
+			CapsuleColliders::instance().forgetMotion();
+			if (m_suspended && !m_loading) {
+				writeTransform();
+			}
 		}
 
 		if (m_doMetrics) {
