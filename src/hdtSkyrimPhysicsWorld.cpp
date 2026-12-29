@@ -423,6 +423,16 @@ namespace hdt
 
 	RE::BSEventNotifyControl SkyrimPhysicsWorld::ProcessEvent(const Events::FrameSyncEvent*, RE::BSTEventSource<Events::FrameSyncEvent>*)
 	{
+		const auto applyStep = [this] {
+			std::lock_guard<decltype(m_lock)> l(m_lock);
+			if (m_pendingTransformUpdate) {
+				g_pluginInterface.onBeforeWrite();
+				writeTransform();
+				m_pendingTransformUpdate = false;
+			}
+			g_pluginInterface.updatePluginSystems();
+		};
+
 		if (m_doMetrics) {
 			LARGE_INTEGER ticks, freq;
 			QueryPerformanceCounter(&ticks);
@@ -433,12 +443,7 @@ namespace hdt
 			QueryPerformanceCounter(&ticks);
 			int64_t t1 = ticks.QuadPart;
 
-			if (m_pendingTransformUpdate) {
-				std::lock_guard<decltype(m_lock)> l(m_lock);
-				g_pluginInterface.onBeforeWrite();
-				writeTransform();
-				m_pendingTransformUpdate = false;
-			}
+			applyStep();
 
 			QueryPerformanceCounter(&ticks);
 			int64_t t2 = ticks.QuadPart;
@@ -481,12 +486,7 @@ namespace hdt
 				avgTotalCpuWork);
 		} else {
 			m_tasks.wait();
-			if (m_pendingTransformUpdate) {
-				std::lock_guard<decltype(m_lock)> l(m_lock);
-				g_pluginInterface.onBeforeWrite();
-				writeTransform();
-				m_pendingTransformUpdate = false;
-			}
+			applyStep();
 		}
 
 		g_pluginInterface.onFrameSync();

@@ -203,6 +203,15 @@ TEST_CASE("a depth of zero turns fraying off")
 	CHECK(frayTornEdges(sheet.mesh(), options).vertices.empty());
 }
 
+TEST_CASE("no fray is added when no triangles are allowed")
+{
+	auto options = kMedium;
+	options.maxTriangles = 0;
+	const auto fray = frayTornEdges(Sheet().mesh(), options);
+	CHECK(fray.vertices.empty());
+	CHECK(fray.indices.empty());
+}
+
 TEST_CASE("blended weights keep the four heaviest bones and the total")
 {
 	const SkinWeights a{ { 0.4f, 0.3f, 0.2f, 0.1f }, { 1, 2, 3, 4 } };

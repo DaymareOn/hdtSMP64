@@ -57,6 +57,7 @@ namespace hdt
 		void countSimulatedSystem(int delta) { m_simulatedSystems.fetch_add(delta, std::memory_order_relaxed); }
 		void destroyPluginSystems();
 		void forgetPluginSystem(IPluginSystem* system);
+		// @brief Redraws one torn system and frees replaced meshes. Call every frame, stepped or not, under the simulation lock.
 		void updatePluginSystems();
 
 		void onPostPostLoad();
@@ -72,7 +73,6 @@ namespace hdt
 		{
 			const PluginBeforeWriteEvent e;
 			m_beforeWriteDispatcher.SendEvent(std::addressof(e));
-			updatePluginSystems();
 		}
 		void onShutdown()
 		{

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <iterator>
 #include <numeric>
 #include <span>
 #include <utility>
@@ -152,12 +153,16 @@ namespace hdt::meshsep
 					}
 				}
 				auto best = votes.begin();
-				for (auto it = votes.begin(); it != votes.end(); ++it) {
+				bool tied = false;
+				for (auto it = std::next(best); it != votes.end(); ++it) {
 					if (it->second > best->second) {
 						best = it;
+						tied = false;
+					} else if (it->second == best->second) {
+						tied = true;
 					}
 				}
-				next[v] = best->first;
+				next[v] = tied ? piece[v] : best->first;
 			}
 			piece = next;
 		}

@@ -228,13 +228,16 @@ namespace hdt::meshsep
 		using Step = std::pair<float, std::uint32_t>;
 		const auto between = [&](std::uint32_t a, std::uint32_t b) { return (mesh.positions[b] - mesh.positions[a]).length(); };
 		std::unordered_map<std::uint32_t, std::vector<Step>> along;
+		std::vector<std::pair<int, int>> links;
 		for (const auto& edge : edges) {
 			const auto a = weld[edge.a];
 			const auto b = weld[edge.b];
 			along[a].push_back({ between(a, b), b });
 			along[b].push_back({ between(a, b), a });
+			links.emplace_back(static_cast<int>(a), static_cast<int>(b));
 		}
-		// A dropped triangle reaches from one side of the tear to the other.
+		const auto side = connectedGroups(weld.size(), links);
+		// A dropped triangle reaches from one side of the tear to the other. Where the cut goes right through, no edges join the two.
 		std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> across;
 		const std::size_t corners = std::min(mesh.uncut.size(), mesh.torn.size()) / 3 * 3;
 		for (std::size_t t = 0; t < corners; t += 3) {
@@ -250,7 +253,7 @@ namespace hdt::meshsep
 				const auto a = weld[first];
 				const auto b = weld[second];
 				const auto from = along.find(a);
-				if (a != b && from != along.end() && along.contains(b) &&
+				if (a != b && side[a] == side[b] && from != along.end() && along.contains(b) &&
 					std::none_of(from->second.begin(), from->second.end(), [b](const Step& step) { return step.second == b; })) {
 					across[a].push_back(b);
 				}
@@ -513,7 +516,7 @@ namespace hdt::meshsep
 
 	inline Fray frayTornEdges(const TornMesh& mesh, const FrayOptions& options)
 	{
-		if (options.depth <= 0.0f || mesh.uvs.size() != mesh.positions.size()) {
+		if (options.depth <= 0.0f || options.maxTriangles == 0 || mesh.uvs.size() != mesh.positions.size()) {
 			return {};
 		}
 		return FrayBuilder(mesh, options).build();

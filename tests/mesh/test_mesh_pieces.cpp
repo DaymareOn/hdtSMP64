@@ -88,6 +88,17 @@ TEST_CASE("smoothing moves a lone vertex to its neighbours' piece and leaves a s
 	CHECK(piece == straight);
 }
 
+TEST_CASE("smoothing leaves a vertex alone when two other pieces tie")
+{
+	const std::vector<std::uint16_t> before{ 0, 1, 2, 1, 2 };
+	const std::vector<std::vector<std::uint16_t>> fans{ { 0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1 }, { 0, 2, 3, 0, 3, 4, 0, 4, 1, 0, 1, 2 } };
+	for (const auto& fan : fans) {
+		auto piece = before;
+		smoothPieces(piece, fan, 1);
+		CHECK(piece[0] == 0);
+	}
+}
+
 TEST_CASE("smoothing ignores indices outside the mesh")
 {
 	std::vector<std::uint16_t> piece{ 0, 0, 1 };
