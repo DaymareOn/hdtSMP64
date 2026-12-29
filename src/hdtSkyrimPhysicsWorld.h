@@ -58,6 +58,7 @@ namespace hdt
 		// This is used for when you want to mutate some physics objects without causing problems
 		// Bullet is VERY sensitive to changes during simulation!
 		std::unique_lock<std::mutex> lockSimulation();
+		void waitForStep() { m_tasks.wait(); }
 
 		const std::vector<RE::BSTSmartPointer<SkinnedMeshSystem>>& systems() const { return m_systems; }
 

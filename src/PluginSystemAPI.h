@@ -77,7 +77,7 @@ namespace hdt
 		Corrective,
 		// After the frame's last step the bones are moved back toward 1.5% over the maximum distance, and the speed that would pull
 		// them apart again is removed. The number of passes is limited, so springs that share bones can stay somewhat longer.
-		// This wins over mesh collisions. Use it for fabric.
+		// A maximum distance of 0 turns the limit off. This wins over mesh collisions. Use it for fabric.
 		Hard
 	};
 

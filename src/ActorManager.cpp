@@ -287,6 +287,8 @@ namespace hdt
 	RE::BSEventNotifyControl ActorManager::ProcessEvent(const Events::ShutdownEvent*, RE::BSTEventSource<Events::ShutdownEvent>*)
 	{
 		if (!m_shutdown) {
+			// Shutdown listeners may change plugin systems, which takes no lock.
+			SkyrimPhysicsWorld::get()->waitForStep();
 			g_pluginInterface.onShutdown();
 			g_pluginInterface.destroyPluginSystems();
 		}

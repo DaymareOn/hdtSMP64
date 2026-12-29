@@ -71,10 +71,8 @@ namespace hdt
 	void PluginSystem::teardown()
 	{
 		setSimulated(false);
-		{
-			// A PostStepEvent listener may still be reading a system that was not simulated.
-			const auto stepFinished = SkyrimPhysicsWorld::get()->lockSimulation();
-		}
+		// A PostStepEvent listener may still be reading a system that was not simulated.
+		SkyrimPhysicsWorld::get()->waitForStep();
 		m_system = nullptr;
 		m_springs.clear();
 		m_pinned.clear();
