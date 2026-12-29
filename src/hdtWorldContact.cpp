@@ -607,9 +607,11 @@ namespace hdt
 				}
 				if (!bone->m_worldContactEnabled) {
 					bone->clearWorldPlanes();
+					bone->m_worldContactPrevious = position;
 					continue;
 				}
 				if (bone->m_rig.isStaticOrKinematicObject()) {
+					bone->m_worldContactPrevious = position;
 					continue;
 				}
 				const bool moved = (position - bone->m_worldContactPrevious).length2() >= kMinMotion * kMinMotion;
