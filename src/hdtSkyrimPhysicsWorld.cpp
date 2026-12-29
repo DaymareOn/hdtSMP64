@@ -143,6 +143,8 @@ namespace hdt
 				HDT_PLOT("hdtSMP64/RigidBodies", static_cast<int64_t>(m_nonStaticRigidBodies.size()));
 				HDT_PLOT("hdtSMP64/ActiveSkeletons", static_cast<int64_t>(ActorManager::instance()->activeSkeletons));
 			}
+		} else {
+			CapsuleColliders::instance().forgetMotion();
 		}
 	}
 
