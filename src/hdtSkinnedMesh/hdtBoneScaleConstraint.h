@@ -15,6 +15,9 @@ namespace hdt
 
 		btTypedConstraint* getConstraint() const { return m_constraint; }
 
+		// @brief The mean of both bones' scale changes, weighted by inverse mass; even when neither bone can move.
+		float weightedScale(float factorA, float factorB) const;
+
 		float m_scaleA, m_scaleB;
 
 		SkinnedMeshBone* m_boneA;

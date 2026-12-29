@@ -36,3 +36,5 @@ For current known bugs, see the [Nexus bugs tab](https://nexusmods.com/skyrimspe
 ## Credits
 
 See the [Hall of Fame](https://github.com/DaymareOn/hdtSMP64/wiki/01-%E2%80%90-Hall-of-Fame) for the full list of contributors and acknowledgements.
+
+The plugin system API for props (`createSystem`, force fields, and the hard spring length limit) is informed by and partly adapted from [skyrim-hdt-banners](https://github.com/jpsteel/skyrim-hdt-banners) by jpsteel (GPL-3.0).

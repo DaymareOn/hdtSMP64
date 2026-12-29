@@ -37,6 +37,8 @@ namespace hdt
 		RE::BSEventNotifyControl ProcessEvent(const SKSE::CameraEvent* evn, RE::BSTEventSource<SKSE::CameraEvent>* dispatcher) override;
 
 		bool isSuspended() { return m_suspended; }
+		bool isLoading() const { return m_loading; }
+		const btVector3& windVelocity() const { return m_windSpeed; }
 
 		void suspend(bool loading = false)
 		{
@@ -56,6 +58,7 @@ namespace hdt
 		// This is used for when you want to mutate some physics objects without causing problems
 		// Bullet is VERY sensitive to changes during simulation!
 		std::unique_lock<std::mutex> lockSimulation();
+		void waitForStep() { m_tasks.wait(); }
 
 		const std::vector<RE::BSTSmartPointer<SkinnedMeshSystem>>& systems() const { return m_systems; }
 

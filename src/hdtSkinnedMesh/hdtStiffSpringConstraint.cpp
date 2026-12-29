@@ -1,5 +1,7 @@
 #include "hdtStiffSpringConstraint.h"
 
+#include "hdtLengthLimit.h"
+
 namespace hdt
 {
 	StiffSpringConstraint::StiffSpringConstraint(SkinnedMeshBone* a, SkinnedMeshBone* b) :
@@ -22,9 +24,7 @@ namespace hdt
 		if (btFuzzyZero(newScaleA - m_scaleA) && btFuzzyZero(newScaleB - m_scaleB))
 			return;
 
-		float w0 = m_boneA->m_rig.getInvMass();
-		float w1 = m_boneB->m_rig.getInvMass();
-		auto factor = (newScaleA / m_scaleA * w0 + newScaleB / m_scaleB * w1) / (w0 + w1);
+		auto factor = weightedScale(newScaleA / m_scaleA, newScaleB / m_scaleB);
 		auto factor3 = factor * factor * factor;
 
 		m_minDistance *= factor;
@@ -35,6 +35,38 @@ namespace hdt
 
 		m_scaleA = newScaleA;
 		m_scaleB = newScaleB;
+	}
+
+	void StiffSpringConstraint::overrideSolverIterations(int iterations)
+	{
+		constexpr int kMaxSolverIterations = 64;
+		setOverrideNumSolverIterations(iterations > 0 ? std::min(iterations, kMaxSolverIterations) : -1);
+	}
+
+	bool StiffSpringConstraint::projectMaxLength(float maxLength)
+	{
+		const auto end = [](const SkinnedMeshBone& bone) {
+			return lengthLimitEnd(bone.m_rig, bone.m_rigToLocal.getOrigin());
+		};
+		const auto change = limitLength(end(*m_boneA), end(*m_boneB), maxLength);
+		if (!change) {
+			return false;
+		}
+		const auto move = [](btRigidBody& rig, const LengthLimitChange& change) {
+			if (rig.isStaticOrKinematicObject()) {
+				return;
+			}
+			btTransform transform = rig.getWorldTransform();
+			transform.setOrigin(transform.getOrigin() + change.offset);
+			rig.setWorldTransform(transform);
+			rig.setInterpolationWorldTransform(transform);
+			const btVector3 velocity = rig.getLinearVelocity() + change.velocityChange;
+			rig.setLinearVelocity(velocity);
+			rig.setInterpolationLinearVelocity(velocity);
+		};
+		move(m_boneA->m_rig, change->a);
+		move(m_boneB->m_rig, change->b);
+		return true;
 	}
 
 	void StiffSpringConstraint::getInfo1(btConstraintInfo1* info)
@@ -99,6 +131,9 @@ namespace hdt
 		} else {
 			btScalar k = info->fps * info->erp;
 			info->m_constraintError[0] = k * currentLimitError;
+			if (m_correctiveLimit) {
+				info->m_constraintError[0] = -info->m_constraintError[0];
+			}
 			if (m_minDistance == m_maxDistance) {
 				// limited low and high simultaneously
 				info->m_lowerLimit[0] = -SIMD_INFINITY;

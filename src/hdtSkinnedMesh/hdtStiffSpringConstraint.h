@@ -17,11 +17,19 @@ namespace hdt
 
 		void scaleConstraint() override;
 
+		// 0 or less uses the world default.
+		void overrideSolverIterations(int iterations);
+
+		// False when the bones were already within maxLength.
+		bool projectMaxLength(float maxLength);
+
 		float m_minDistance;
 		float m_maxDistance;
 		float m_stiffness;
 		float m_damping;
 		float m_equilibriumPoint;
+		bool m_hardLimit = false;
+		bool m_correctiveLimit = false;
 
 		/// The previous step's distance from equilibrium, which the next step's spring and damping forces use.
 		float oldDiff() const { return m_oldDiff; }

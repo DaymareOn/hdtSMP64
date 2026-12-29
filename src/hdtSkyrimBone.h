@@ -19,6 +19,7 @@ namespace hdt
 		int m_depth;
 		RE::NiPointer<RE::NiNode> m_node;
 		RE::NiPointer<RE::NiNode> m_skeleton;
+		RE::NiPointer<RE::NiAVObject> m_pinTarget;
 
 	private:
 		btQsTransform readNode();

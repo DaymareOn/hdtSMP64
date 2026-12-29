@@ -240,6 +240,12 @@ namespace hdt
 			a_writer.Double(a_constraint.m_damping);
 			a_writer.Key("equilibrium");
 			a_writer.Double(a_constraint.m_equilibriumPoint);
+			a_writer.Key("correctiveLimit");
+			a_writer.Bool(a_constraint.m_correctiveLimit);
+			a_writer.Key("hardLimit");
+			a_writer.Bool(a_constraint.m_hardLimit);
+			a_writer.Key("solverIterations");
+			a_writer.Int(a_constraint.getOverrideNumSolverIterations());
 			if (a_history) {
 				a_writer.Key("oldDiff");
 				a_writer.Double(a_constraint.oldDiff());

@@ -34,9 +34,16 @@ namespace hdt
 		SkinnedMeshWorld* m_world = nullptr;
 
 		bool block_resetting = false;
+		std::vector<class StiffSpringConstraint*> stiffSprings() const;
 		std::vector<RE::BSTSmartPointer<SkinnedMeshBone>>& getBones() { return m_bones; };
 
+		// Call after changing which springs have m_hardLimit.
+		void markHardLimitsDirty() { m_hardLimitsDirty = true; }
+		void projectHardLimits();
+
 	protected:
+		bool m_hardLimitsDirty = true;
+		std::vector<class StiffSpringConstraint*> m_hardSprings;
 		std::vector<RE::BSTSmartPointer<SkinnedMeshBone>> m_bones;
 		std::vector<RE::BSTSmartPointer<SkinnedMeshBody>> m_meshes;
 		std::vector<RE::BSTSmartPointer<BoneScaleConstraint>> m_constraints;

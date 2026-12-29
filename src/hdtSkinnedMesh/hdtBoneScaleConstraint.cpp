@@ -10,4 +10,12 @@ namespace hdt
 	BoneScaleConstraint::~BoneScaleConstraint()
 	{
 	}
+
+	float BoneScaleConstraint::weightedScale(float factorA, float factorB) const
+	{
+		const float weightA = m_boneA->m_rig.getInvMass();
+		const float weightB = m_boneB->m_rig.getInvMass();
+		const float sum = weightA + weightB;
+		return sum > 0.0f ? (factorA * weightA + factorB * weightB) / sum : (factorA + factorB) * 0.5f;
+	}
 }

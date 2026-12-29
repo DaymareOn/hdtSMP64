@@ -296,6 +296,9 @@ namespace hdt
 		HDT_ZONE("hdtSMP64::StepSimulation");
 
 		applyGravity();
+		for (auto& system : m_systems)
+			for (auto& bone : system->m_bones)
+				bone->m_windForce.setZero();
 		if (hdt::SkyrimPhysicsWorld::get()->m_enableWind)
 			applyWind(remainingTimeStep);
 
@@ -312,6 +315,8 @@ namespace hdt
 		// (appearing more stiff or damping differently at various framerates).
 		if (remainingTimeStep > kMinStepTime)
 			stepAndTrace(remainingTimeStep);
+		for (auto& system : m_systems)
+			system->projectHardLimits();
 		clearForces();
 
 		_bodies.clear();
@@ -447,7 +452,8 @@ namespace hdt
 					up * verticalFlutter;
 
 				const btVector3 pressureOffset = (side * midGust + up * (0.35f + flutter * 0.25f)) * kPressureCenterOffset;
-				body->applyForce(windForce, pressureOffset);
+				j->m_windForce = windForce;
+				body->applyForce(windForce, pressureOffset * j->m_windTwist);
 			}
 		}
 	}

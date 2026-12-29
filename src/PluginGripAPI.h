@@ -4,8 +4,9 @@
 
 #include <cstdint>
 
-// Lets one grip layer, such as a VR hand mod, take hold of the hair and armor strands hdtSMP64 simulates. hdtSMP64 reports where
-// strands are and holds points of them where the caller says; picking, hand tracking and any VR input stay with the caller.
+// Lets one grip layer, such as a VR hand mod, take hold of the hair and armor strands hdtSMP64 simulates, and of the bones of
+// plugin systems built with kGripBones. hdtSMP64 reports where strands are and holds points of them where the caller says;
+// picking, hand tracking and any VR input stay with the caller.
 // Every call is made on the main thread, from a PluginFrameEvent listener, and blocks until a running step finishes.
 namespace hdt
 {
@@ -13,10 +14,12 @@ namespace hdt
 	{
 		Armor,
 		HeadPart,
-		Wig  // worn armor with a hair-tinted shape; expect new values after this one
+		Wig,    // worn armor with a hair-tinted shape
+		Plugin  // a plugin system; expect new values after this one
 	};
 
-	// A stretch of hair or armor strand: the part between a bone and the bone above it.
+	// A stretch of strand: the part between a bone and the bone above it. A plugin system's bone with no pinned bone above it
+	// is a point: start, end and root are the bone and the rest lengths are 0.
 	struct StrandSegment
 	{
 		std::uint32_t size = sizeof(StrandSegment);
@@ -32,7 +35,7 @@ namespace hdt
 		float restLengthStart = 0.0f;
 		float restLengthEnd = 0.0f;
 		Vec3 root;                // live world position of the pinned bone the chain hangs from
-		std::uint32_t owner = 0;  // FormID of the actor wearing it, or 0 when unknown
+		std::uint32_t owner = 0;  // FormID of the actor wearing it or of the plugin system's reference, or 0 when unknown
 	};
 
 	// Where a hold wants a point of a bone and how hard it pulls. The pull follows the target's motion, one frame behind
@@ -64,8 +67,8 @@ namespace hdt
 	class IGripService
 	{
 	public:
-		// @brief Writes the strand segments of hdtSMP64-simulated hair and armor that lie within radius of center, nearest first,
-		// and returns how many there are; at most capacity are written. out is stepped by out[0].size, so a
+		// @brief Writes the strand segments of hdtSMP64-simulated hair, armor and kGripBones plugin systems that lie within radius of
+		// center, nearest first, and returns how many there are; at most capacity are written. out is stepped by out[0].size, so a
 		// caller built against another version of StrandSegment stays safe. Systems a mesh owner claimed are not listed.
 		virtual std::uint32_t queryStrands(const Vec3& center, float radius, StrandSegment* out, std::uint32_t capacity) = 0;
 		// @brief Starts or moves a hold; at most 12 per hand. False, with handle 0, when refused (stale system, a bone that is not

@@ -130,6 +130,8 @@ namespace hdt
 			float m_marginMultipler;
 			float m_gravityFactor = 1.0f;
 			float m_windFactor = 1.0f;
+			float m_windTwist = 1.0f;
+			btVector3 m_angularFactor = btVector3(1, 1, 1);
 			U32 m_collisionFilter = 0;
 		};
 
@@ -191,6 +193,9 @@ namespace hdt
 			float stiffness = 0;
 			float damping = 0;
 			float equilibriumFactor = 0.5;
+			bool correctiveLimit = false;
+			bool hardLimit = false;
+			int solverIterations = 0;
 		};
 
 		struct ConeTwistConstraintTemplate
@@ -243,6 +248,7 @@ namespace hdt
 		const StiffSpringConstraintTemplate& getStiffSpringConstraintTemplate(const RE::BSFixedString& name);
 		const ConeTwistConstraintTemplate& getConeTwistConstraintTemplate(const RE::BSFixedString& name);
 
+		static void applyBoneSettings(SkyrimBone& bone, const BoneTemplate& boneTemplate);
 		SkyrimBone* createBoneFromNodeName(const RE::BSFixedString& bodyName, const RE::BSFixedString& templateName = "", const bool readTemplate = false);
 		void readOrUpdateBone();
 		RE::BSTSmartPointer<SkyrimBody> readPerVertexShape(DefaultBBP::NameMap_t meshNameMap);
