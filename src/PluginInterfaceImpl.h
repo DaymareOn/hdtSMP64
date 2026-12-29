@@ -57,6 +57,8 @@ namespace hdt
 		void countSimulatedSystem(int delta) { m_simulatedSystems.fetch_add(delta, std::memory_order_relaxed); }
 		void destroyPluginSystems();
 		void forgetPluginSystem(IPluginSystem* system);
+		// @brief Redraws one torn system and frees replaced meshes. Call every frame, stepped or not, under the simulation lock.
+		void updatePluginSystems();
 
 		void onPostPostLoad();
 
@@ -92,6 +94,7 @@ namespace hdt
 
 		std::mutex m_systemsMutex;
 		std::vector<IPluginSystem*> m_pluginSystems;
+		std::size_t m_nextSeparation = 0;
 		std::atomic<int> m_simulatedSystems{ 0 };
 
 		std::atomic<bool> m_playerBodyCameraDriven{ false };

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PluginMeshSeparation.h"
 #include "PluginPinnedBody.h"
 #include "PluginSystemAPI.h"
 #include "hdtSkinnedMesh/hdtStiffSpringConstraint.h"
@@ -55,6 +56,12 @@ namespace hdt
 		std::uint32_t springCount() const override { return static_cast<std::uint32_t>(m_springs.size()); }
 		bool getSpring(std::uint32_t index, SpringInfo& out) const override;
 		void setSpringOptions(std::uint32_t index, const SpringOptions& options) override;
+		void breakSpring(std::uint32_t index) override;
+		bool isSpringBroken(std::uint32_t index) const override;
+		void setMeshSeparation(const MeshSeparationOptions& options) override;
+		MeshSeparationState getMeshSeparationState() const override { return m_separationState; }
+		// @brief Redraws the meshes if they are out of date. Returns whether they were.
+		bool updateSeparation();
 
 	private:
 		~PluginSystem() = default;
@@ -63,6 +70,8 @@ namespace hdt
 		std::int32_t indexOf(const SkinnedMeshBone* bone) const;
 		void refreshPinnedBone(SkyrimBone& target);
 		void teardown();
+		void requestSeparation();
+		meshsep::ClothBones clothBones() const;
 
 		RE::BSTSmartPointer<SkyrimSystem> m_system;
 		RE::NiPointer<RE::NiNode> m_root;
@@ -73,5 +82,9 @@ namespace hdt
 		std::vector<std::uint8_t> m_pinned;
 		std::vector<PinnedBody> m_pinnedBodies;
 		std::vector<float> m_massScale;
+		MeshSeparationOptions m_separationOptions;
+		bool m_separationDirty = false;
+		MeshSeparationState m_separationState = MeshSeparationState::None;
+		std::vector<meshsep::AppliedShape> m_separated;
 	};
 }

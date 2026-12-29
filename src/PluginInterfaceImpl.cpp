@@ -226,3 +226,24 @@ void hdt::PluginInterfaceImpl::destroyPluginSystems()
 	}
 	CapsuleColliders::instance().clear();
 }
+
+void hdt::PluginInterfaceImpl::updatePluginSystems()
+{
+	std::vector<PluginSystem*> systems;
+	{
+		std::lock_guard l(m_systemsMutex);
+		systems.reserve(m_pluginSystems.size());
+		for (auto* system : m_pluginSystems) {
+			systems.push_back(static_cast<PluginSystem*>(system));
+		}
+	}
+	// One system a frame, in turn: redrawing a torn mesh is slow, and a swing can tear several banners at once.
+	for (std::size_t i = 0; i < systems.size(); ++i) {
+		const std::size_t at = (m_nextSeparation + i) % systems.size();
+		if (systems[at]->updateSeparation()) {
+			m_nextSeparation = at + 1;
+			break;
+		}
+	}
+	meshsep::releaseRetiredMeshes();
+}

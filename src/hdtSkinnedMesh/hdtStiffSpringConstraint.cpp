@@ -69,7 +69,7 @@ namespace hdt
 		auto a2b = a.getOrigin() - b.getOrigin();
 		auto distance = a2b.length();
 
-		info->m_numConstraintRows = !btFuzzyZero(distance);
+		info->m_numConstraintRows = !m_broken && !btFuzzyZero(distance);
 		info->nub = 0;
 	}
 

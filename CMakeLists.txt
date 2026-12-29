@@ -62,6 +62,8 @@ option(BUILD_GRIP_TESTS "Build the grip hold doctest suite" OFF)
 
 option(BUILD_SYSTEM_TESTS "Build the plugin system doctest suite" OFF)
 
+option(BUILD_MESH_TESTS "Build the cloth mesh separation doctest suite" OFF)
+
 # default definitions
 add_definitions(-DBT_USE_SSE_IN_API)
 
@@ -74,6 +76,7 @@ if(BUILD_CONFIG_TESTS
    OR BUILD_OWNER_TESTS
    OR BUILD_GRIP_TESTS
    OR BUILD_SYSTEM_TESTS
+   OR BUILD_MESH_TESTS
    OR BUILD_TRACE_TESTS)
 	enable_testing()
 endif()
@@ -91,6 +94,9 @@ if(BUILD_GRIP_TESTS)
 endif()
 if(BUILD_SYSTEM_TESTS)
 	add_subdirectory(tests/system)
+endif()
+if(BUILD_MESH_TESTS)
+	add_subdirectory(tests/mesh)
 endif()
 if(BUILD_TRACE_TESTS)
 	add_subdirectory(tests/trace)

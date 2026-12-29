@@ -17,6 +17,10 @@ namespace hdt
 	{
 		constexpr float kMinMassScale = 0.01f;
 		constexpr float kMaxMassScale = 100.0f;
+		constexpr std::uint32_t kMaxSmoothing = 16;
+		constexpr float kMinFraySize = 0.1f;
+		constexpr float kMaxFraySize = 100.0f;
+		constexpr std::uint32_t kMaxFrayTriangles = 16384;
 
 		void zeroMotion(btRigidBody& body)
 		{
@@ -73,6 +77,9 @@ namespace hdt
 		setSimulated(false);
 		// A PostStepEvent listener may still be reading a system that was not simulated.
 		SkyrimPhysicsWorld::get()->waitForStep();
+		meshsep::restoreShapes(m_separated);
+		m_separationDirty = false;
+		m_separationState = MeshSeparationState::None;
 		m_system = nullptr;
 		m_springs.clear();
 		m_pinned.clear();
@@ -404,6 +411,96 @@ namespace hdt
 			m_system->markHardLimitsDirty();
 		}
 		s->overrideSolverIterations(options.solverIterations);
+	}
+
+	void PluginSystem::breakSpring(std::uint32_t index)
+	{
+		if (index >= m_springs.size() || m_springs[index]->m_broken) {
+			return;
+		}
+		m_springs[index]->m_broken = true;
+		m_system->markHardLimitsDirty();
+		requestSeparation();
+	}
+
+	bool PluginSystem::isSpringBroken(std::uint32_t index) const
+	{
+		return index < m_springs.size() && m_springs[index]->m_broken;
+	}
+
+	void PluginSystem::setMeshSeparation(const MeshSeparationOptions& options)
+	{
+		MeshSeparationOptions accepted;
+		if (!readSized(options, accepted)) {
+			return;
+		}
+		const auto bounded = [](float value, float min, float max) { return value > 0.0f ? std::clamp(value, min, max) : 0.0f; };
+		accepted.noise = bounded(accepted.noise, 0.0f, 1.0f);
+		accepted.smoothing = std::min(accepted.smoothing, kMaxSmoothing);
+		accepted.frayDepth = bounded(accepted.frayDepth, kMinFraySize, kMaxFraySize);
+		accepted.fraySpacing = bounded(accepted.fraySpacing, kMinFraySize, kMaxFraySize);
+		accepted.frayWidth = bounded(accepted.frayWidth, 0.0f, kMaxFraySize);
+		accepted.frayLength = bounded(accepted.frayLength, 0.0f, kMaxFraySize);
+		accepted.frayStrandShare = bounded(accepted.frayStrandShare, 0.0f, 1.0f);
+		accepted.frayStrandLength = bounded(accepted.frayStrandLength, 0.0f, kMaxFraySize);
+		accepted.frayMaxTriangles = std::min(accepted.frayMaxTriangles, kMaxFrayTriangles);
+		m_separationOptions = accepted;
+		if (!accepted.enabled) {
+			meshsep::restoreShapes(m_separated);
+			m_separationDirty = false;
+			m_separationState = MeshSeparationState::None;
+		}
+		requestSeparation();
+	}
+
+	void PluginSystem::requestSeparation()
+	{
+		if (m_separationOptions.enabled && std::any_of(m_springs.begin(), m_springs.end(), [](const auto* spring) { return spring->m_broken; })) {
+			m_separationDirty = true;
+			m_separationState = MeshSeparationState::Pending;
+		}
+	}
+
+	bool PluginSystem::updateSeparation()
+	{
+		if (!m_separationDirty) {
+			return false;
+		}
+		m_separationDirty = false;
+		const auto& from = m_separationOptions;
+		meshsep::Options options;
+		options.noise = from.noise;
+		options.seed = from.seed;
+		options.smoothing = from.smoothing;
+		options.splitWeights = from.splitWeights;
+		options.fray = { from.frayDepth, from.fraySpacing, from.frayWidth, from.frayLength, from.frayStrandShare, from.frayStrandLength, from.frayMaxTriangles, from.seed };
+		m_separationState = meshsep::separateShapes(m_root.get(), clothBones(), options, m_separated) ? MeshSeparationState::Applied : MeshSeparationState::Failed;
+		return true;
+	}
+
+	meshsep::ClothBones PluginSystem::clothBones() const
+	{
+		meshsep::ClothBones out;
+		const auto& bones = m_system->getBones();
+		for (std::size_t i = 0; i < bones.size(); ++i) {
+			out.byName[bones[i]->m_name] = static_cast<int>(i);
+		}
+		std::vector<std::pair<int, int>> links;
+		for (const auto* constraint : m_system->constraints()) {
+			const int a = indexOf(constraint->m_boneA);
+			const int b = indexOf(constraint->m_boneB);
+			if (a < 0 || b < 0) {
+				continue;
+			}
+			const auto* spring = dynamic_cast<const StiffSpringConstraint*>(constraint);
+			if (spring && spring->m_broken) {
+				out.tornPairs.insert(meshsep::pairKey(a, b));
+			} else {
+				links.emplace_back(a, b);
+			}
+		}
+		out.group = meshsep::connectedGroups(bones.size(), links);
+		return out;
 	}
 
 	PluginSystem* createPluginSystem(RE::NiNode* root, const SystemOptions& options)

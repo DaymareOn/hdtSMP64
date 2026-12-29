@@ -98,6 +98,47 @@ namespace hdt
 		std::int32_t solverIterations{ 0 };
 	};
 
+	struct MeshSeparationOptions
+	{
+		// Set to sizeof(MeshSeparationOptions). Lets later versions append fields.
+		std::uint32_t size{ sizeof(MeshSeparationOptions) };
+		// Off by default. When on, torn cloth is drawn as separate pieces.
+		bool enabled{ false };
+		// How ragged the cut is, 0 to 1: the greatest random change to a vertex's pull towards each piece.
+		float noise{ 0.1f };
+		// Another seed gives another random pattern.
+		std::uint32_t seed{ 0 };
+		// Smoothing passes over the tear edge: each pass moves a vertex to the piece most of its neighbours are in. 0 leaves the
+		// ragged edge; a few passes (1 to 4) give a cleaner cut. At most 16.
+		std::uint32_t smoothing{ 0 };
+		// Also give each torn shape its own vertex copy in which a vertex keeps only the bone weights of the piece it is in, so
+		// cloth near the tear is not dragged across the gap by bones on the other side. Costs one vertex buffer per torn shape; set
+		// false to keep the shared vertex buffer.
+		bool splitWeights{ true };
+		// How far, in game units, the ragged edge of a tear sticks out. 0, the default, leaves tears plain and ignores the fray
+		// fields below; about 2.6 suits a banner. Frayed edges are only drawn and never collide. Any fraying gives each torn shape
+		// its own vertex copy, whatever splitWeights says.
+		float frayDepth{ 0.0f };
+		// Average distance between loose threads; 0 draws the ragged edge without threads. At least 0.1 otherwise.
+		float fraySpacing{ 1.05f };
+		float frayWidth{ 0.28f };
+		// Average length of a short thread.
+		float frayLength{ 1.25f };
+		// Share of the threads, 0 to 1, that are long strands instead, and the greatest length of one.
+		float frayStrandShare{ 0.09f };
+		float frayStrandLength{ 7.0f };
+		// Most triangles fraying may add to one shape, at most 16384. Threads are thinned out evenly to stay within it.
+		std::uint32_t frayMaxTriangles{ 4096 };
+	};
+
+	enum class MeshSeparationState : std::uint32_t
+	{
+		None,     // separation is off, or nothing has torn yet
+		Pending,  // waiting for its turn to be redrawn
+		Applied,  // the meshes are drawn as torn
+		Failed,   // a torn mesh could not be redrawn and was left as it was; the log says why
+	};
+
 	// Bits of SystemOptions::gripFlags.
 	inline constexpr std::uint64_t kGripBones = 1ull << 0;  // IGripService lists and holds this system's moving bones
 
@@ -117,13 +158,14 @@ namespace hdt
 	//
 	// Where each call may be made:
 	// - Mutating calls (pinBone, pinBoneToNode, unpinBone, setBodyState, setMassScale, applyCentralImpulse, applyForceField,
-	//   setAngularFactor, setWindFactor, setSpringOptions, setWorldContactEnabled): from a PluginBeforeWriteEvent listener, where the
-	//   change reaches this frame's nodes, or from PluginShutdownEvent. Not from PreStepEvent or PostStepEvent, which run on the simulation thread.
+	//   setAngularFactor, setWindFactor, setSpringOptions, breakSpring, setMeshSeparation, setWorldContactEnabled): from a
+	//   PluginBeforeWriteEvent listener, where the change reaches this frame's nodes, or from PluginShutdownEvent. Not from
+	//   PreStepEvent or PostStepEvent, which run on the simulation thread.
 	// - applyCentralForce: from a PreStepEvent listener (it accumulates until the end of that step) or
 	//   PluginBeforeWriteEvent.
 	// - Reads (bone queries, getBodyState, getInverseMass, getWindVelocity, getWindForce, getSpring, isBonePinned,
-	//   isBoneKinematic): also from PostStepEvent and PluginFrameSyncEvent listeners. Not from a PluginFrameEvent
-	//   listener, where the step may still be running.
+	//   isBoneKinematic, isSpringBroken, getMeshSeparationState): also from PostStepEvent and PluginFrameSyncEvent
+	//   listeners. Not from a PluginFrameEvent listener, where the step may still be running.
 	// - The frame calls and the capsule collider calls never go in a PluginBeforeWriteEvent listener: they take the lock
 	//   that event already holds.
 	// - Frame calls (destroy, setSimulated): from a PluginFrameEvent listener on the main thread. They may block
@@ -211,6 +253,19 @@ namespace hdt
 		// stop a bone that is cut away from keeping a wall out. World contact is meant for cloth that hangs in one place: a
 		// surface is judged by where the bone was when the simulation last started or was reset. Same context as pinBone.
 		virtual void setWorldContactEnabled(std::uint32_t index, bool enabled) = 0;
+
+		// @brief Tears the spring: it stops pulling, its limits stop acting and no contact segment is made along it. Permanent
+		// for this system; recreate the system to restore it. The index stays valid. Same context as pinBone.
+		virtual void breakSpring(std::uint32_t index) = 0;
+		virtual bool isSpringBroken(std::uint32_t index) const = 0;
+
+		// @brief Turns mesh separation on or off and sets its options. While it is on, any breakSpring redraws the system's
+		// skinned meshes as one piece for each group of bones that constraints still join. One system is redrawn each frame, so
+		// when several tear at once some follow a few frames later. Bones that no
+		// constraint ever joined count as separate groups. The original mesh and other copies of the same NIF are untouched.
+		// Turning it off restores the original. Same context as pinBone.
+		virtual void setMeshSeparation(const MeshSeparationOptions& options) = 0;
+		virtual MeshSeparationState getMeshSeparationState() const = 0;
 
 	protected:
 		~IPluginSystem() = default;
