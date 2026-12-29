@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PluginGripAPI.h"
 #include "hdtConvertNi.h"
 #include "hdtDefaultBBP.h"
 #include "hdtSkinnedMesh/hdtConeTwistConstraint.h"
@@ -8,6 +9,8 @@
 #include "hdtSkinnedMesh/hdtStiffSpringConstraint.h"
 #include "hdtSkyrimBody.h"
 #include "hdtSkyrimBone.h"
+
+#include <optional>
 
 namespace hdt
 {
@@ -37,6 +40,16 @@ namespace hdt
 		RE::NiPointer<RE::NiNode> m_skeleton;
 		RE::NiPointer<RE::NiNode> m_oldRoot;
 		bool m_initialized = false;
+		std::optional<StrandKind> m_gripKind;
+		std::uint64_t m_gripId = 0;
+		struct GripBone
+		{
+			int parent = -1;
+			int root = -1;
+			int top = -1;
+			float restLength = 0.0f;
+		};
+		std::vector<GripBone> m_gripBones;
 		float m_windFactor = 1.f;  // wind factor for the system (i.e., full actor/skeleton) (calculated based off obstructions)
 
 		// angular velocity damper

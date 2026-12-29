@@ -38,6 +38,8 @@ namespace hdt
 		virtual void setPlayerBodyCameraDriven(bool active) override;
 		virtual bool isPlayerBodyCameraDriven() const override;
 
+		virtual IGripService* getGripService() override;
+
 		void onPostPostLoad();
 
 		void onPreStep(const PreStepEvent& e) { m_preStepDispatcher.SendEvent(std::addressof(e)); }

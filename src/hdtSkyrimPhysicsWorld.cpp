@@ -1,8 +1,10 @@
 #include "hdtSkyrimPhysicsWorld.h"
+#include "PluginGrip.h"
 #include "PluginInterfaceImpl.h"
 #include "Profiling.h"
 #include "WeatherManager.h"
 #include "hdtPhysicsProfiler.h"
+#include "hdtSkinnedMesh/hdtStepTime.h"
 
 #include <LinearMath/btQuickprof.h>
 
@@ -164,8 +166,12 @@ namespace hdt
 			updateActiveState();
 			auto offset = applyTranslationOffset();
 			setTraceFrameOffset(offset);
+			if (const float simulated = simulatedTime(remainingTimeStep, tick); simulated > 0.0f) {
+				GripService::instance().beginFrame(simulated, offset, m_systems);
+			}
 			stepSimulation(remainingTimeStep, 0, tick);
 			restoreTranslationOffset(offset);
+			GripService::instance().endFrame();
 			m_accumulatedInterval = 0;
 			m_pendingTransformUpdate = true;
 		}
@@ -182,6 +188,11 @@ namespace hdt
 		}
 
 		physicsprofiler::advanceFrame();
+	}
+
+	void SkyrimPhysicsWorld::prepareStep(btScalar timeStep)
+	{
+		GripService::instance().pull(timeStep);
 	}
 
 	std::unique_lock<std::mutex> SkyrimPhysicsWorld::lockSimulation()
@@ -312,6 +323,14 @@ namespace hdt
 	{
 		std::lock_guard<decltype(m_lock)> l(m_lock);
 
+		removeSystemLocked(system);
+	}
+
+	void SkyrimPhysicsWorld::removeSystemLocked(SkinnedMeshSystem* system)
+	{
+		if (const auto* skyrim = dynamic_cast<SkyrimSystem*>(system)) {
+			GripService::instance().releaseSystem(skyrim->m_gripId);
+		}
 		SkinnedMeshWorld::removeSkinnedMeshSystem(system);
 	}
 
@@ -322,7 +341,7 @@ namespace hdt
 		for (int i = 0; i < m_systems.size();) {
 			RE::BSTSmartPointer<SkyrimSystem> s = hdt::make_smart(dynamic_cast<SkyrimSystem*>(m_systems[i].get()));
 			if (s && s->m_skeleton == root) {
-				SkinnedMeshWorld::removeSkinnedMeshSystem(s.get());
+				removeSystemLocked(s.get());
 			}
 
 			else
@@ -335,6 +354,7 @@ namespace hdt
 		std::lock_guard<decltype(m_lock)> l(m_lock);
 		for (auto& i : m_systems)
 			i->readTransform(i->prepareForRead(RESET_PHYSICS));
+		GripService::instance().clear();
 	}
 
 	RE::BSEventNotifyControl SkyrimPhysicsWorld::ProcessEvent(const Events::FrameEvent* e, RE::BSTEventSource<Events::FrameEvent>*)
@@ -462,11 +482,11 @@ namespace hdt
 
 	RE::BSEventNotifyControl SkyrimPhysicsWorld::ProcessEvent(const Events::ShutdownEvent*, RE::BSTEventSource<Events::ShutdownEvent>*)
 	{
-		while (m_systems.size()) {
-			SkinnedMeshWorld::removeSkinnedMeshSystem(m_systems.back().get());
+		const auto lock = lockSimulation();
+		while (!m_systems.empty()) {
+			const auto system = m_systems.back();
+			removeSystemLocked(system.get());
 		}
-
-		m_tasks.wait();
 
 		return RE::BSEventNotifyControl::kContinue;
 	}

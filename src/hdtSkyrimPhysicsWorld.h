@@ -57,6 +57,8 @@ namespace hdt
 		// Bullet is VERY sensitive to changes during simulation!
 		std::unique_lock<std::mutex> lockSimulation();
 
+		const std::vector<RE::BSTSmartPointer<SkinnedMeshSystem>>& systems() const { return m_systems; }
+
 		btVector3 applyTranslationOffset();
 		void restoreTranslationOffset(const btVector3&);
 
@@ -101,9 +103,14 @@ namespace hdt
 
 		bool m_traceRequests = false;  // whether the step polls for a trace request file (config smp.traceRequests)
 
+	protected:
+		void prepareStep(btScalar timeStep) override;
+
 	private:
 		SkyrimPhysicsWorld(void);
 		~SkyrimPhysicsWorld(void) noexcept;
+
+		void removeSystemLocked(SkinnedMeshSystem* system);
 
 		std::mutex m_lock;
 

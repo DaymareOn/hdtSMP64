@@ -1,6 +1,7 @@
 #include "PluginInterfaceImpl.h"
 #include "ActorManager.h"
 #include "ExternalOwner.h"
+#include "PluginGrip.h"
 #include "dhdtPapyrusFunctions.h"
 
 #include <intrin.h>
@@ -144,4 +145,9 @@ void hdt::PluginInterfaceImpl::init(const SKSE::LoadInterface* skse)
 	if (!m_skseMessagingInterface) {
 		logger::warn("Failed to get a messaging interface. Plugins will not work.");
 	}
+}
+
+hdt::IGripService* hdt::PluginInterfaceImpl::getGripService()
+{
+	return &GripService::instance();
 }

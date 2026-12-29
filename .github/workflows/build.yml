@@ -349,6 +349,7 @@ jobs:
             -DPROJECT_BUILD_INFO="${{ needs.prepare.outputs.build_info }}" `
             -DBUILD_VALIDATOR_TESTS=ON `
             -DBUILD_OWNER_TESTS=ON `
+            -DBUILD_GRIP_TESTS=ON `
             -DBUILD_TRACE_TESTS=ON
 
       - name: Create the CompiledPluginsPath folder structure

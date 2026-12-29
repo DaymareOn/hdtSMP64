@@ -8,6 +8,8 @@
 #include "XmlReader.h"
 #include "hdtSkyrimPhysicsWorld.h"
 
+#include <atomic>
+
 // F16C isn't supported on super old processors. AVX2+ (AVX processors can have it, but not guaranteed)
 #if defined(__AVX2__) || defined(__AVX512F__)
 #	include <immintrin.h>
@@ -88,6 +90,8 @@ namespace hdt
 		m_skeleton(skeleton), m_oldRoot(nullptr)
 	{
 		m_oldRoot = m_skeleton;
+		static std::atomic<std::uint64_t> nextGripId{ 1 };
+		m_gripId = nextGripId.fetch_add(1);
 	}
 
 	float SkyrimSystem::prepareForRead(float timeStep)

@@ -58,6 +58,8 @@ option(BUILD_CONFIG_TESTS "Build the GlobalConfig JSON doctest suite" OFF)
 
 option(BUILD_OWNER_TESTS "Build the external mesh owner doctest suite" OFF)
 
+option(BUILD_GRIP_TESTS "Build the grip hold doctest suite" OFF)
+
 # default definitions
 add_definitions(-DBT_USE_SSE_IN_API)
 
@@ -68,6 +70,7 @@ add_subdirectory(src)
 if(BUILD_CONFIG_TESTS
    OR BUILD_VALIDATOR_TESTS
    OR BUILD_OWNER_TESTS
+   OR BUILD_GRIP_TESTS
    OR BUILD_TRACE_TESTS)
 	enable_testing()
 endif()
@@ -79,6 +82,9 @@ if(BUILD_VALIDATOR_TESTS)
 endif()
 if(BUILD_OWNER_TESTS)
 	add_subdirectory(tests/owner)
+endif()
+if(BUILD_GRIP_TESTS)
+	add_subdirectory(tests/grip)
 endif()
 if(BUILD_TRACE_TESTS)
 	add_subdirectory(tests/trace)
