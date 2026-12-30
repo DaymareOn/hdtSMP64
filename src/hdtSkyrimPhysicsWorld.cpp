@@ -210,40 +210,50 @@ namespace hdt
 
 	btVector3 SkyrimPhysicsWorld::applyTranslationOffset()
 	{
-		btVector3 center;
-		center.setZero();
-		int count = 0;
-		for (int i = 0; i < m_collisionObjects.size(); ++i) {
-			auto rig = btRigidBody::upcast(m_collisionObjects[i]);
-			if (!rig) {
-				continue;
+		struct Sum
+		{
+			btVector3 origins{ 0, 0, 0 };
+			int count = 0;
+		};
+		// Summed per system, so that the result does not depend on how the threads share the work.
+		std::vector<Sum> sums(m_systems.size());
+		tbb::parallel_for(size_t{ 0 }, sums.size(), [&](size_t i) {
+			Sum sum;
+			for (const auto& bone : m_systems[i]->getBones()) {
+				const btVector3& origin = bone->m_rig.getWorldTransform().getOrigin();
+				if (std::isfinite(origin.length2())) {
+					sum.origins += origin;
+					++sum.count;
+				}
 			}
-			const btVector3 origin = rig->getWorldTransform().getOrigin();
-			if (std::isfinite(origin.length2())) {
-				center += origin;
-				++count;
-			}
-		}
+			sums[i] = sum;
+		});
 
-		if (count > 0) {
-			center /= static_cast<btScalar>(count);
-			for (int i = 0; i < m_collisionObjects.size(); ++i) {
-				auto rig = btRigidBody::upcast(m_collisionObjects[i]);
-				if (rig)
-					rig->getWorldTransform().getOrigin() -= center;
-			}
+		Sum total;
+		for (const Sum& sum : sums) {
+			total.origins += sum.origins;
+			total.count += sum.count;
 		}
+		if (total.count == 0) {
+			return total.origins;
+		}
+		const btVector3 center = total.origins / static_cast<btScalar>(total.count);
+		moveBones(-center);
 		return center;
 	}
 
 	void SkyrimPhysicsWorld::restoreTranslationOffset(const btVector3& offset)
 	{
-		for (int i = 0; i < m_collisionObjects.size(); ++i) {
-			auto rig = btRigidBody::upcast(m_collisionObjects[i]);
-			if (rig) {
-				rig->getWorldTransform().getOrigin() += offset;
+		moveBones(offset);
+	}
+
+	void SkyrimPhysicsWorld::moveBones(const btVector3& offset)
+	{
+		tbb::parallel_for(size_t{ 0 }, m_systems.size(), [&](size_t i) {
+			for (const auto& bone : m_systems[i]->getBones()) {
+				bone->m_rig.getWorldTransform().getOrigin() += offset;
 			}
-		}
+		});
 	}
 
 	void SkyrimPhysicsWorld::setWind(const RE::NiPoint3& a_point, float a_scale, uint32_t a_smoothingSamples)

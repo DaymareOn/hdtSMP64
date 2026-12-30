@@ -75,6 +75,7 @@ namespace hdt
 
 		btVector3 m_windSpeed;       // world windspeed
 		btScalar m_windTime = 0.0f;  // wind simulation clock
+		bool m_windForcesSet = false;
 
 		TraceRecorder m_trace;
 		btVector3 m_traceFrameOffset{ 0, 0, 0 };
