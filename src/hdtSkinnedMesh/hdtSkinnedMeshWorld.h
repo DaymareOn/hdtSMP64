@@ -23,6 +23,9 @@ namespace hdt
 		int stepSimulation(btScalar remainingTimeStep, int maxSubSteps = 1,
 			btScalar fixedTimeStep = btScalar(1.) / btScalar(60.)) override;
 
+		// @brief Drops the forces, collision pairs and contacts that a stepSimulation ended by an exception leaves behind, and ends the trace.
+		void abandonStep() noexcept;
+
 		btVector3& getWind() { return m_windSpeed; }
 		const btVector3& getWind() const { return m_windSpeed; }
 

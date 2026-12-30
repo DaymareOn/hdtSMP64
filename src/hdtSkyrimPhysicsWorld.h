@@ -114,7 +114,10 @@ namespace hdt
 		~SkyrimPhysicsWorld(void) noexcept;
 
 		void removeSystemLocked(SkinnedMeshSystem* system);
-		void moveBones(const btVector3& offset);
+		// noexcept: a step that carries on after moving only some bones would leave the rest out of place for good.
+		void moveBones(const btVector3& offset) noexcept;
+		void runStep(float tick, float remainingTimeStep);
+		void reportStepFailure(const char* reason);
 
 		std::mutex m_lock;
 
@@ -123,5 +126,6 @@ namespace hdt
 		float m_accumulatedInterval;
 		float m_averageInterval;
 		float m_SMPProcessingTimeInMainLoop = 0;
+		bool m_stepFailed = false;
 	};
 }

@@ -166,24 +166,15 @@ namespace hdt
 			startTime = ticks.QuadPart;
 		}
 
-		g_pluginInterface.onPreStep({ getCollisionObjectArray(), remainingTimeStep });
-
-		{
-			BT_PROFILE("HDTSMP_doUpdate2ndStep");
-			updateActiveState();
-			auto offset = applyTranslationOffset();
-			setTraceFrameOffset(offset);
-			if (const float simulated = simulatedTime(remainingTimeStep, tick); simulated > 0.0f) {
-				GripService::instance().beginFrame(simulated, offset, m_systems);
-			}
-			stepSimulation(remainingTimeStep, 0, tick);
-			restoreTranslationOffset(offset);
-			GripService::instance().endFrame();
-			m_accumulatedInterval = 0;
-			m_pendingTransformUpdate = true;
+		// An exception that left this task would be rethrown by m_tasks.wait() and end the game.
+		try {
+			runStep(tick, remainingTimeStep);
+			m_stepFailed = false;
+		} catch (const std::exception& e) {
+			reportStepFailure(e.what());
+		} catch (...) {
+			reportStepFailure("unknown exception");
 		}
-
-		g_pluginInterface.onPostStep({ getCollisionObjectArray(), remainingTimeStep });
 
 		if (m_doMetrics) {
 			QueryPerformanceCounter(&ticks);
@@ -195,6 +186,45 @@ namespace hdt
 		}
 
 		physicsprofiler::advanceFrame();
+	}
+
+	void SkyrimPhysicsWorld::runStep(const float tick, const float remainingTimeStep)
+	{
+		g_pluginInterface.onPreStep({ getCollisionObjectArray(), remainingTimeStep });
+
+		{
+			BT_PROFILE("HDTSMP_doUpdate2ndStep");
+			updateActiveState();
+			const auto offset = applyTranslationOffset();
+			const auto finish = [&] {
+				restoreTranslationOffset(offset);
+				GripService::instance().endFrame();
+				m_accumulatedInterval = 0;
+			};
+			try {
+				setTraceFrameOffset(offset);
+				if (const float simulated = simulatedTime(remainingTimeStep, tick); simulated > 0.0f) {
+					GripService::instance().beginFrame(simulated, offset, m_systems);
+				}
+				stepSimulation(remainingTimeStep, 0, tick);
+			} catch (...) {
+				finish();
+				m_pendingTransformUpdate = false;
+				abandonStep();
+				throw;
+			}
+			finish();
+			m_pendingTransformUpdate = true;
+		}
+
+		g_pluginInterface.onPostStep({ getCollisionObjectArray(), remainingTimeStep });
+	}
+
+	void SkyrimPhysicsWorld::reportStepFailure(const char* reason)
+	{
+		if (!std::exchange(m_stepFailed, true)) {
+			logger::error("Physics step failed: {}. Further failures are not logged until a step succeeds.", reason);
+		}
 	}
 
 	void SkyrimPhysicsWorld::prepareStep(btScalar timeStep)
@@ -247,7 +277,7 @@ namespace hdt
 		moveBones(offset);
 	}
 
-	void SkyrimPhysicsWorld::moveBones(const btVector3& offset)
+	void SkyrimPhysicsWorld::moveBones(const btVector3& offset) noexcept
 	{
 		tbb::parallel_for(size_t{ 0 }, m_systems.size(), [&](size_t i) {
 			for (const auto& bone : m_systems[i]->getBones()) {
