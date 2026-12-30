@@ -20,7 +20,7 @@ namespace hdt
 
 	void SkinnedMeshBone::internalUpdate()
 	{
-		auto t = m_rigToLocal * m_rig.getInterpolationWorldTransform();
+		auto t = m_rig.getInterpolationWorldTransform() * m_rigToLocal;
 		m_currentTransform.setBasis(t.getBasis());
 		m_currentTransform.setOrigin(t.getOrigin());
 	}

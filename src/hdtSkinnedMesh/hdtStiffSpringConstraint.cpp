@@ -64,8 +64,8 @@ namespace hdt
 
 	void StiffSpringConstraint::getInfo1(btConstraintInfo1* info)
 	{
-		auto a = m_boneA->m_rigToLocal * m_rbA.getWorldTransform();
-		auto b = m_boneB->m_rigToLocal * m_rbB.getWorldTransform();
+		auto a = m_rbA.getWorldTransform() * m_boneA->m_rigToLocal;
+		auto b = m_rbB.getWorldTransform() * m_boneB->m_rigToLocal;
 		auto a2b = a.getOrigin() - b.getOrigin();
 		auto distance = a2b.length();
 
@@ -75,8 +75,8 @@ namespace hdt
 
 	void StiffSpringConstraint::getInfo2(btConstraintInfo2* info)
 	{
-		auto a = m_boneA->m_rigToLocal * m_rbA.getWorldTransform();
-		auto b = m_boneB->m_rigToLocal * m_rbB.getWorldTransform();
+		auto a = m_rbA.getWorldTransform() * m_boneA->m_rigToLocal;
+		auto b = m_rbB.getWorldTransform() * m_boneB->m_rigToLocal;
 		auto a2b = a.getOrigin() - b.getOrigin();
 		auto distance = a2b.length();
 		auto dir = a2b.normalized();
