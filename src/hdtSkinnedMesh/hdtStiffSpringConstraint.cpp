@@ -88,6 +88,13 @@ namespace hdt
 		info->m_J2linearAxis[1] = -dir[1];
 		info->m_J2linearAxis[2] = -dir[2];
 
+		const btVector3 turnA = (a.getOrigin() - m_rbA.getWorldTransform().getOrigin()).cross(dir);
+		const btVector3 turnB = (b.getOrigin() - m_rbB.getWorldTransform().getOrigin()).cross(dir);
+		for (int i = 0; i < 3; ++i) {
+			info->m_J1angularAxis[i] = turnA[i];
+			info->m_J2angularAxis[i] = -turnB[i];
+		}
+
 		int currentLimit;
 		float currentLimitError;
 		if (distance < m_minDistance) {
