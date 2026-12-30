@@ -190,31 +190,30 @@ namespace hdt
 
 	void SkyrimPhysicsWorld::runStep(const float tick, const float remainingTimeStep)
 	{
-		g_pluginInterface.onPreStep({ getCollisionObjectArray(), remainingTimeStep });
+		btVector3 offset{ 0, 0, 0 };
+		const auto finish = [&] {
+			restoreTranslationOffset(offset);
+			GripService::instance().endFrame();
+			m_accumulatedInterval = 0;
+		};
+		try {
+			g_pluginInterface.onPreStep({ getCollisionObjectArray(), remainingTimeStep });
 
-		{
 			BT_PROFILE("HDTSMP_doUpdate2ndStep");
 			updateActiveState();
-			const auto offset = applyTranslationOffset();
-			const auto finish = [&] {
-				restoreTranslationOffset(offset);
-				GripService::instance().endFrame();
-				m_accumulatedInterval = 0;
-			};
-			try {
-				setTraceFrameOffset(offset);
-				if (const float simulated = simulatedTime(remainingTimeStep, tick); simulated > 0.0f) {
-					GripService::instance().beginFrame(simulated, offset, m_systems);
-				}
-				stepSimulation(remainingTimeStep, 0, tick);
-			} catch (...) {
-				finish();
-				m_pendingTransformUpdate = false;
-				abandonStep();
-				throw;
+			offset = applyTranslationOffset();
+			setTraceFrameOffset(offset);
+			if (const float simulated = simulatedTime(remainingTimeStep, tick); simulated > 0.0f) {
+				GripService::instance().beginFrame(simulated, offset, m_systems);
 			}
+			stepSimulation(remainingTimeStep, 0, tick);
 			finish();
 			m_pendingTransformUpdate = true;
+		} catch (...) {
+			finish();
+			m_pendingTransformUpdate = false;
+			abandonStep();
+			throw;
 		}
 
 		g_pluginInterface.onPostStep({ getCollisionObjectArray(), remainingTimeStep });
