@@ -62,7 +62,7 @@ namespace hdt
 
 		void onPostPostLoad();
 
-		void onPreStep(const PreStepEvent& e) { m_preStepDispatcher.SendEvent(std::addressof(e)); }
+		void onPreStep(const PreStepEvent& e) { sendStepEvent(m_preStepDispatcher, e); }
 		void onFrame(const PluginFrameEvent& e) { m_frameDispatcher.SendEvent(std::addressof(e)); }
 		void onFrameSync()
 		{
@@ -79,11 +79,24 @@ namespace hdt
 			const PluginShutdownEvent e;
 			m_shutdownDispatcher.SendEvent(std::addressof(e));
 		}
-		void onPostStep(const PostStepEvent& e) { m_postStepDispatcher.SendEvent(std::addressof(e)); }
+		void onPostStep(const PostStepEvent& e) { sendStepEvent(m_postStepDispatcher, e); }
 
 		void init(const SKSE::LoadInterface* skse);
 
 	private:
+		// @brief SendEvent that lets listeners still be added after one of them throws.
+		template <class Event>
+		static void sendStepEvent(RE::BSTEventSource<Event>& dispatcher, const Event& e)
+		{
+			try {
+				dispatcher.SendEvent(std::addressof(e));
+			} catch (...) {
+				RE::BSSpinLockGuard locker(dispatcher.lock);
+				dispatcher.notifying = false;
+				throw;
+			}
+		}
+
 		VersionInfo m_versionInfo{ INTERFACE_VERSION, BULLET_VERSION };
 		RE::BSTEventSource<PreStepEvent> m_preStepDispatcher;
 		RE::BSTEventSource<PostStepEvent> m_postStepDispatcher;

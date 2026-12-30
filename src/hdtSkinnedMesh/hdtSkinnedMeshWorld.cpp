@@ -332,6 +332,15 @@ namespace hdt
 		return 0;
 	}
 
+	void SkinnedMeshWorld::abandonStep() noexcept
+	{
+		clearForces();
+		auto* dispatcher = static_cast<CollisionDispatcher*>(m_dispatcher1);
+		dispatcher->m_pairs.clear();
+		dispatcher->clearAllManifold();
+		m_trace.stop();
+	}
+
 	void SkinnedMeshWorld::internalSingleStepSimulation(btScalar timeStep)
 	{
 		HDT_ZONE("hdtSMP64::InternalSingleStep");
