@@ -286,8 +286,8 @@ namespace hdt
 	{
 		if (auto* b = bone(index)) {
 			b->m_worldContactEnabled = enabled;
-			if (!enabled) {
-				b->clearWorldPlanes();
+			if (!enabled && b->m_contact) {
+				b->m_contact->clearPlanes();
 			}
 		}
 	}

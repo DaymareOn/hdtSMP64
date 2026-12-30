@@ -776,7 +776,7 @@ namespace hdt
 	void SkyrimSystemCreator::applyBoneSettings(SkyrimBone& bone, const BoneTemplate& boneTemplate)
 	{
 		bone.m_windTwist = boneTemplate.m_windTwist;
-		bone.m_worldContact = boneTemplate.m_worldContact;
+		bone.setWorldContact(boneTemplate.m_worldContact);
 		bone.m_worldContactMargin = boneTemplate.m_worldContactMargin;
 		bone.m_rig.setAngularFactor(boneTemplate.m_angularFactor);
 	}

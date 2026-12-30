@@ -185,6 +185,7 @@ namespace hdt
 
 		system->resetWorldContacts();
 		m_systems.push_back(hdt::make_smart(system));
+		m_windForcesSet = true;  // a system that was in the world before can still hold some
 		for (size_t i = 0; i < system->m_meshes.size(); ++i) {
 			addCollisionObject(system->m_meshes[i].get(), 1, 1);
 		}
@@ -298,9 +299,6 @@ namespace hdt
 		HDT_ZONE("hdtSMP64::StepSimulation");
 
 		applyGravity();
-		for (auto& system : m_systems)
-			for (auto& bone : system->m_bones)
-				bone->m_windForce.setZero();
 		if (hdt::SkyrimPhysicsWorld::get()->m_enableWind)
 			applyWind(remainingTimeStep);
 
@@ -382,12 +380,16 @@ namespace hdt
 		for (auto& i : m_systems) {
 			for (auto& j : i->m_bones) {
 				auto body = &j->m_rig;
+				if (m_windForcesSet) {
+					j->m_windForce.setZero();
+				}
 				if (!body->isStaticOrKinematicObject() && !(body->getFlags() & BT_DISABLE_WORLD_GRAVITY)) {
 					body->setGravity(m_gravity * j->m_gravityFactor);
 				}
 			}
 		}
 
+		m_windForcesSet = false;
 		btDiscreteDynamicsWorldMt::applyGravity();
 	}
 
@@ -414,6 +416,7 @@ namespace hdt
 		if (m_windTime > kTimeWrap)
 			m_windTime -= kTimeWrap;
 
+		m_windForcesSet = true;
 		const btVector3 windDirection = m_windSpeed / windMagnitude;
 		const btVector3 up(0.0f, 0.0f, 1.0f);
 		btVector3 side = windDirection.cross(up);

@@ -24,12 +24,11 @@ namespace hdt
 	btQsTransform SkyrimBone::readNode()
 	{
 		constexpr float kMinScale = 1e-6f;
-		RE::NiTransform world = m_node->world;
+		auto transform = convertNi(m_node->world);
 		if (m_pinTarget) {
-			world.rotate = m_pinTarget->world.rotate;
-			world.translate = m_pinTarget->world.translate;
+			transform.setBasis(convertNi(m_pinTarget->world.rotate));
+			transform.setOrigin(convertNi(m_pinTarget->world.translate));
 		}
-		auto transform = convertNi(world);
 		const float scale = transform.getScale();
 		const bool placed = std::isfinite(transform.getOrigin().length2()) && std::isfinite(transform.getBasis().length2());
 		const bool scaled = std::isfinite(scale) && scale > kMinScale;

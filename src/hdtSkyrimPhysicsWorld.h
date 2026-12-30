@@ -114,6 +114,7 @@ namespace hdt
 		~SkyrimPhysicsWorld(void) noexcept;
 
 		void removeSystemLocked(SkinnedMeshSystem* system);
+		void moveBones(const btVector3& offset);
 
 		std::mutex m_lock;
 
