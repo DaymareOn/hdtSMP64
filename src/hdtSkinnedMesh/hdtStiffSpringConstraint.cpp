@@ -64,8 +64,8 @@ namespace hdt
 
 	void StiffSpringConstraint::getInfo1(btConstraintInfo1* info)
 	{
-		auto a = m_boneA->m_rigToLocal * m_rbA.getWorldTransform();
-		auto b = m_boneB->m_rigToLocal * m_rbB.getWorldTransform();
+		auto a = m_rbA.getWorldTransform() * m_boneA->m_rigToLocal;
+		auto b = m_rbB.getWorldTransform() * m_boneB->m_rigToLocal;
 		auto a2b = a.getOrigin() - b.getOrigin();
 		auto distance = a2b.length();
 
@@ -75,8 +75,8 @@ namespace hdt
 
 	void StiffSpringConstraint::getInfo2(btConstraintInfo2* info)
 	{
-		auto a = m_boneA->m_rigToLocal * m_rbA.getWorldTransform();
-		auto b = m_boneB->m_rigToLocal * m_rbB.getWorldTransform();
+		auto a = m_rbA.getWorldTransform() * m_boneA->m_rigToLocal;
+		auto b = m_rbB.getWorldTransform() * m_boneB->m_rigToLocal;
 		auto a2b = a.getOrigin() - b.getOrigin();
 		auto distance = a2b.length();
 		auto dir = a2b.normalized();
@@ -87,6 +87,13 @@ namespace hdt
 		info->m_J2linearAxis[0] = -dir[0];
 		info->m_J2linearAxis[1] = -dir[1];
 		info->m_J2linearAxis[2] = -dir[2];
+
+		const btVector3 turnA = (a.getOrigin() - m_rbA.getWorldTransform().getOrigin()).cross(dir);
+		const btVector3 turnB = (b.getOrigin() - m_rbB.getWorldTransform().getOrigin()).cross(dir);
+		for (int i = 0; i < 3; ++i) {
+			info->m_J1angularAxis[i] = turnA[i];
+			info->m_J2angularAxis[i] = -turnB[i];
+		}
 
 		int currentLimit;
 		float currentLimitError;
