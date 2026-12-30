@@ -379,11 +379,8 @@ namespace hdt
 		for (auto& i : m_systems) {
 			for (auto& j : i->m_bones) {
 				auto body = &j->m_rig;
-				if (body->isStaticOrKinematicObject()) {
-					continue;
-				}
 				j->m_windForce.setZero();
-				if (!(body->getFlags() & BT_DISABLE_WORLD_GRAVITY)) {
+				if (!body->isStaticOrKinematicObject() && !(body->getFlags() & BT_DISABLE_WORLD_GRAVITY)) {
 					body->setGravity(m_gravity * j->m_gravityFactor);
 				}
 			}

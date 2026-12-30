@@ -364,7 +364,7 @@ namespace hdt
 		if (!b) {
 			return false;
 		}
-		out = m_simulated && !b->m_rig.isStaticOrKinematicObject() ? fromBt(b->m_windForce) : Vec3{};
+		out = m_simulated ? fromBt(b->m_windForce) : Vec3{};
 		return true;
 	}
 
