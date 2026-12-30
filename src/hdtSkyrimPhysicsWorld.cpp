@@ -211,18 +211,22 @@ namespace hdt
 	btVector3 SkyrimPhysicsWorld::applyTranslationOffset()
 	{
 		btVector3 center;
-		center.setZero();
 		int count = 0;
-		for (int i = 0; i < m_collisionObjects.size(); ++i) {
-			auto rig = btRigidBody::upcast(m_collisionObjects[i]);
-			if (!rig) {
-				continue;
+		const auto addOrigins = [&](const auto& accepts) {
+			center.setZero();
+			count = 0;
+			for (int i = 0; i < m_collisionObjects.size(); ++i) {
+				auto rig = btRigidBody::upcast(m_collisionObjects[i]);
+				if (rig && accepts(rig->getWorldTransform().getOrigin())) {
+					center += rig->getWorldTransform().getOrigin();
+					++count;
+				}
 			}
-			const btVector3 origin = rig->getWorldTransform().getOrigin();
-			if (std::isfinite(origin.length2())) {
-				center += origin;
-				++count;
-			}
+		};
+		const auto finite = [](const btVector3& v) { return std::isfinite(v.length2()); };
+		addOrigins([](const btVector3&) { return true; });
+		if (!finite(center)) {
+			addOrigins(finite);
 		}
 
 		if (count > 0) {

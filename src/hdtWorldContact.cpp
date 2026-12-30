@@ -235,12 +235,12 @@ namespace hdt
 
 		bool coversRecess(const SkinnedMeshBone* bone, const btVector3& point, const btVector3& normal)
 		{
-			if (bone->m_worldRecessDepth <= 0.0f) {
+			if (bone->m_contact->recessDepth <= 0.0f) {
 				return false;
 			}
-			for (const auto& plane : bone->m_worldBackstops) {
+			for (const auto& plane : bone->m_contact->backstops) {
 				if (plane.valid && std::abs(plane.normal.dot(normal)) > kSamePlaneDot &&
-					std::abs(plane.normal.dot(point - plane.point) - bone->m_worldRecessDepth) < kSamePlaneOffset) {
+					std::abs(plane.normal.dot(point - plane.point) - bone->m_contact->recessDepth) < kSamePlaneOffset) {
 					return true;
 				}
 			}
@@ -249,16 +249,16 @@ namespace hdt
 
 		bool restBehind(const SkinnedMeshBone* bone, const btVector3& point, const btVector3& normal)
 		{
-			return bone->m_worldContactRestKnown &&
-			       (normal.dot(bone->m_worldContactRest - point) < -kRestSlack || coversRecess(bone, point, normal));
+			return bone->m_contact->restKnown &&
+			       (normal.dot(bone->m_contact->rest - point) < -kRestSlack || coversRecess(bone, point, normal));
 		}
 
 		bool restBehind(const SkinnedMeshSystem::ContactSegment& segment, const btVector3& point, const btVector3& normal)
 		{
 			const auto* a = segment.boneA;
 			const auto* b = segment.boneB;
-			const btVector3 rest = (a->m_worldContactRest + b->m_worldContactRest) * 0.5f;
-			return (a->m_worldContactRestKnown && b->m_worldContactRestKnown && normal.dot(rest - point) < -kRestSlack) ||
+			const btVector3 rest = (a->m_contact->rest + b->m_contact->rest) * 0.5f;
+			return (a->m_contact->restKnown && b->m_contact->restKnown && normal.dot(rest - point) < -kRestSlack) ||
 			       coversRecess(a, point, normal) || coversRecess(b, point, normal);
 		}
 
@@ -278,40 +278,40 @@ namespace hdt
 
 		void adoptPlane(SkinnedMeshBone& bone, const btVector3& point, const btVector3& normal, bool fixed)
 		{
-			if (samePlane(bone.m_worldPlane, point, normal)) {
-				setPlane(bone.m_worldPlane, point, normal, fixed);
+			if (samePlane(bone.m_contact->plane, point, normal)) {
+				setPlane(bone.m_contact->plane, point, normal, fixed);
 				return;
 			}
-			for (auto& extra : bone.m_worldExtraPlanes) {
+			for (auto& extra : bone.m_contact->extraPlanes) {
 				if (samePlane(extra, point, normal)) {
 					setPlane(extra, point, normal, fixed);
 					return;
 				}
 			}
-			if (bone.m_worldPlane.valid) {
+			if (bone.m_contact->plane.valid) {
 				for (int i = SkinnedMeshBone::kExtraWorldPlanes - 1; i > 0; --i) {
-					bone.m_worldExtraPlanes[i] = bone.m_worldExtraPlanes[i - 1];
+					bone.m_contact->extraPlanes[i] = bone.m_contact->extraPlanes[i - 1];
 				}
-				bone.m_worldExtraPlanes[0] = bone.m_worldPlane;
+				bone.m_contact->extraPlanes[0] = bone.m_contact->plane;
 			}
-			setPlane(bone.m_worldPlane, point, normal, fixed);
+			setPlane(bone.m_contact->plane, point, normal, fixed);
 		}
 
 		void sharePlane(SkinnedMeshBone& bone, const btVector3& point, const btVector3& normal)
 		{
-			if (samePlane(bone.m_worldPlane, point, normal)) {
+			if (samePlane(bone.m_contact->plane, point, normal)) {
 				return;
 			}
-			for (auto& extra : bone.m_worldExtraPlanes) {
+			for (auto& extra : bone.m_contact->extraPlanes) {
 				if (samePlane(extra, point, normal)) {
 					extra.age = 0.0f;
 					return;
 				}
 			}
 			for (int i = SkinnedMeshBone::kExtraWorldPlanes - 1; i > 0; --i) {
-				bone.m_worldExtraPlanes[i] = bone.m_worldExtraPlanes[i - 1];
+				bone.m_contact->extraPlanes[i] = bone.m_contact->extraPlanes[i - 1];
 			}
-			setPlane(bone.m_worldExtraPlanes[0], point, normal, true);
+			setPlane(bone.m_contact->extraPlanes[0], point, normal, true);
 		}
 
 		void adoptHit(const std::vector<SkinnedMeshBone*>& bones, SkinnedMeshBone& finder, const Hit& hit)
@@ -321,7 +321,7 @@ namespace hdt
 				return;
 			}
 			for (auto* other : bones) {
-				if (other == &finder || !other->m_worldContactEnabled || other->m_rig.isStaticOrKinematicObject() || !other->m_worldContactRestKnown) {
+				if (other == &finder || !other->m_worldContactEnabled || other->m_rig.isStaticOrKinematicObject() || !other->m_contact->restKnown) {
 					continue;
 				}
 				if ((other->m_rig.getWorldTransform().getOrigin() - hit.point).length2() > kSharePlaneReach * kSharePlaneReach || restBehind(other, hit.point, hit.normal)) {
@@ -348,16 +348,16 @@ namespace hdt
 		float reprobeDelay(const SkinnedMeshBone* bone)
 		{
 			const float jitter = spread01(bone);
-			return bone->m_worldPlane.fixed ? kFixedReprobeBase + kFixedReprobeSpread * jitter : kReprobeBase + kReprobeSpread * jitter;
+			return bone->m_contact->plane.fixed ? kFixedReprobeBase + kFixedReprobeSpread * jitter : kReprobeBase + kReprobeSpread * jitter;
 		}
 
 		bool recoverFromRest(RE::bhkWorld& world, const SkinnedMeshBone* bone, const btVector3& position, VisibilityCache& visibility, int& picks, Hit& out)
 		{
-			if (picks <= 0 || !bone->m_worldContactRestKnown ||
-				(position - bone->m_worldContactRest).length2() < kRecoverMinDistance * kRecoverMinDistance) {
+			if (picks <= 0 || !bone->m_contact->restKnown ||
+				(position - bone->m_contact->rest).length2() < kRecoverMinDistance * kRecoverMinDistance) {
 				return false;
 			}
-			return castSolid(world, bone->m_worldContactRest, position, visibility, picks, out) && !out.leaving &&
+			return castSolid(world, bone->m_contact->rest, position, visibility, picks, out) && !out.leaving &&
 			       out.normal.dot(position - out.point) < 0.0f;
 		}
 
@@ -384,7 +384,7 @@ namespace hdt
 		void findBackstops(RE::bhkWorld& world, SkinnedMeshBone& bone, VisibilityCache& visibility, int& picks)
 		{
 			static const btVector3 axes[SkinnedMeshBone::kWorldBackstops] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 } };
-			const btVector3& rest = bone.m_worldContactRest;
+			const btVector3& rest = bone.m_contact->rest;
 			float nearestExit = kRecessReach;
 			int exit = -1;
 			for (int i = 0; i < SkinnedMeshBone::kWorldBackstops; ++i) {
@@ -393,41 +393,41 @@ namespace hdt
 					continue;
 				}
 				if (!hit.leaving) {
-					setPlane(bone.m_worldBackstops[i], hit.point, hit.normal, true);
+					setPlane(bone.m_contact->backstops[i], hit.point, hit.normal, true);
 					continue;
 				}
 				const float depth = hit.normal.dot(hit.point - rest);
 				if (depth > 0.0f && depth < nearestExit) {
 					if (exit >= 0) {
-						bone.m_worldBackstops[exit].valid = false;
+						bone.m_contact->backstops[exit].valid = false;
 					}
 					nearestExit = depth;
 					exit = i;
-					bone.m_worldRecessDepth = depth;
-					setPlane(bone.m_worldBackstops[i], rest, hit.normal, true);
+					bone.m_contact->recessDepth = depth;
+					setPlane(bone.m_contact->backstops[i], rest, hit.normal, true);
 				}
 			}
 			if (exit >= 0) {
-				bone.clearWorldPlanes();
+				bone.m_contact->clearPlanes();
 			}
 		}
 
 		// Returns false when the bone must wait for picks before it may look for other surfaces.
 		bool updateBackstops(RE::bhkWorld& world, SkinnedMeshBone& bone, float timeStep, VisibilityCache& visibility, int& picks)
 		{
-			const auto& planes = bone.m_worldBackstops;
-			if (!bone.m_worldContactPin || std::any_of(std::begin(planes), std::end(planes), [](const auto& plane) { return plane.valid; })) {
+			const auto& planes = bone.m_contact->backstops;
+			if (!bone.m_contact->pin || std::any_of(std::begin(planes), std::end(planes), [](const auto& plane) { return plane.valid; })) {
 				return true;
 			}
-			bone.m_worldBackstopWait -= timeStep;
-			if (bone.m_worldBackstopWait > 0.0f) {
+			bone.m_contact->backstopWait -= timeStep;
+			if (bone.m_contact->backstopWait > 0.0f) {
 				return true;
 			}
 			if (picks < SkinnedMeshBone::kWorldBackstops) {
-				return bone.m_worldBackstopTries > 0;
+				return bone.m_contact->backstopTries > 0;
 			}
-			bone.m_worldBackstopTries = std::min(bone.m_worldBackstopTries + 1, kBackstopQuickTries);
-			bone.m_worldBackstopWait = bone.m_worldBackstopTries < kBackstopQuickTries ? kBackstopQuickRetry : kBackstopSlowRetry;
+			bone.m_contact->backstopTries = std::min(bone.m_contact->backstopTries + 1, kBackstopQuickTries);
+			bone.m_contact->backstopWait = bone.m_contact->backstopTries < kBackstopQuickTries ? kBackstopQuickRetry : kBackstopSlowRetry;
 			findBackstops(world, bone, visibility, picks);
 			return true;
 		}
@@ -445,22 +445,22 @@ namespace hdt
 			for (auto* bone : contacts) {
 				// The springs scale with their bones, and the length the bone hangs at with them.
 				const float scale = bone->m_currentTransform.getScale();
-				if (bone->m_worldHangLearned && std::abs(scale - bone->m_worldHangScale) > kScaleChanged * bone->m_worldHangScale) {
-					bone->forgetWorldRest();
+				if (bone->m_contact->hangLearned && std::abs(scale - bone->m_contact->hangScale) > kScaleChanged * bone->m_contact->hangScale) {
+					bone->m_contact->forgetRest();
 				}
-				if (!bone->m_worldContactPin) {
+				if (!bone->m_contact->pin) {
 					continue;
 				}
-				const btVector3 origin = nodeOrigin(*bone->m_worldContactPin);
-				bone->m_worldContactRest += origin - bone->m_worldContactPinOrigin;
-				bone->m_worldContactPinOrigin = origin;
-				if ((origin - bone->m_worldBackstopAnchor).length2() > kPinMoved * kPinMoved) {
-					bone->forgetBackstops();
-					bone->m_worldBackstopAnchor = origin;
-					bone->m_worldBackstopWait = kBackstopQuickRetry;
+				const btVector3 origin = nodeOrigin(*bone->m_contact->pin);
+				bone->m_contact->rest += origin - bone->m_contact->pinOrigin;
+				bone->m_contact->pinOrigin = origin;
+				if ((origin - bone->m_contact->backstopAnchor).length2() > kPinMoved * kPinMoved) {
+					bone->m_contact->forgetBackstops();
+					bone->m_contact->backstopAnchor = origin;
+					bone->m_contact->backstopWait = kBackstopQuickRetry;
 				}
 			}
-			if (std::all_of(contacts.begin(), contacts.end(), [](const auto* bone) { return bone->m_worldHangLearned; })) {
+			if (std::all_of(contacts.begin(), contacts.end(), [](const auto* bone) { return bone->m_contact->hangLearned; })) {
 				return;
 			}
 			const auto& bones = system.getBones();
@@ -480,35 +480,35 @@ namespace hdt
 			}
 			const auto hangs = findHangs(pinned, springs);
 			for (auto* bone : contacts) {
-				if (bone->m_worldHangLearned) {
+				if (bone->m_contact->hangLearned) {
 					continue;
 				}
 				const auto found = indices.find(bone);
 				const Hang hang = found != indices.end() ? hangs[found->second] : Hang{};
-				bone->m_worldContactRest = bone->m_rig.getWorldTransform().getOrigin();
+				bone->m_contact->rest = bone->m_rig.getWorldTransform().getOrigin();
 				if (hang.pin >= 0) {
-					bone->m_worldContactPin = bones[hang.pin].get();
-					bone->m_worldContactPinOrigin = nodeOrigin(*bone->m_worldContactPin);
-					bone->m_worldBackstopAnchor = bone->m_worldContactPinOrigin;
-					bone->m_worldHung = true;
-					bone->m_worldContactRest += bone->m_worldContactPinOrigin - btVector3(0, 0, hang.length) - nodeOrigin(*bone);
+					bone->m_contact->pin = bones[hang.pin].get();
+					bone->m_contact->pinOrigin = nodeOrigin(*bone->m_contact->pin);
+					bone->m_contact->backstopAnchor = bone->m_contact->pinOrigin;
+					bone->m_contact->hung = true;
+					bone->m_contact->rest += bone->m_contact->pinOrigin - btVector3(0, 0, hang.length) - nodeOrigin(*bone);
 				}
-				bone->m_worldContactRestKnown = hang.pin >= 0 || !bone->m_worldHung;
-				bone->m_worldHangLearned = true;
-				bone->m_worldHangScale = bone->m_currentTransform.getScale();
+				bone->m_contact->restKnown = hang.pin >= 0 || !bone->m_contact->hung;
+				bone->m_contact->hangLearned = true;
+				bone->m_contact->hangScale = bone->m_currentTransform.getScale();
 			}
 		}
 
 		// Returns false when the bone must wait for picks.
 		bool probeBone(RE::bhkWorld& world, const std::vector<SkinnedMeshBone*>& bones, SkinnedMeshBone& bone, float timeStep, VisibilityCache& visibility, int& picks)
 		{
-			auto& plane = bone.m_worldPlane;
+			auto& plane = bone.m_contact->plane;
 			const btVector3 position = bone.m_rig.getWorldTransform().getOrigin();
 			if (!updateBackstops(world, bone, timeStep, visibility, picks)) {
 				return false;
 			}
 
-			const btVector3 motion = position - bone.m_worldContactPrevious;
+			const btVector3 motion = position - bone.m_contact->previous;
 			const float margin = bone.m_worldContactMargin;
 			btVector3 from, to;
 			if (plane.valid) {
@@ -521,12 +521,12 @@ namespace hdt
 					}
 					Hit other;
 					const bool jumped = motion.length2() > kMaxMotion * kMaxMotion;
-					if ((!jumped && castSolid(world, bone.m_worldContactPrevious, position + motion.normalized() * margin, visibility, picks, other) &&
+					if ((!jumped && castSolid(world, bone.m_contact->previous, position + motion.normalized() * margin, visibility, picks, other) &&
 							!restBehind(&bone, other.point, other.normal)) ||
 						recoverFromRest(world, &bone, position, visibility, picks, other)) {
 						adoptHit(bones, bone, other);
 					}
-					bone.m_worldContactPrevious = position;
+					bone.m_contact->previous = position;
 					return true;
 				}
 				from = plane.point + plane.normal * (margin + 1.0f);
@@ -544,7 +544,7 @@ namespace hdt
 					if (recoverFromRest(world, &bone, position, visibility, picks, recovered)) {
 						adoptHit(bones, bone, recovered);
 					}
-					bone.m_worldContactPrevious = position;
+					bone.m_contact->previous = position;
 					return true;
 				}
 				if (distance2 < kMinMotion * kMinMotion) {
@@ -562,14 +562,14 @@ namespace hdt
 					}
 					return true;
 				}
-				from = bone.m_worldContactPrevious;
+				from = bone.m_contact->previous;
 				to = position + motion.normalized() * margin;
 			}
 
 			if (picks <= 0) {
 				return false;
 			}
-			bone.m_worldContactPrevious = position;
+			bone.m_contact->previous = position;
 			Hit hit;
 			const bool found = castSolid(world, from, to, visibility, picks, hit) &&
 			                   !restBehind(&bone, hit.point, hit.normal) &&
@@ -596,41 +596,41 @@ namespace hdt
 			idle.clear();
 			distant.clear();
 			for (auto* bone : bones) {
-				auto& plane = bone->m_worldPlane;
+				auto& plane = bone->m_contact->plane;
 				plane.age += timeStep;
 				const btVector3 position = bone->m_rig.getWorldTransform().getOrigin();
 				if (plane.valid && planeStale(bone, plane, position)) {
 					plane.valid = false;
 				}
-				for (auto& extra : bone->m_worldExtraPlanes) {
+				for (auto& extra : bone->m_contact->extraPlanes) {
 					extra.age += timeStep;
 					if (extra.valid && planeStale(bone, extra, position)) {
 						extra.valid = false;
 					}
 				}
 				if ((position - playerPosition).length2() > kMaxSystemDistance * kMaxSystemDistance) {
-					bone->clearWorldPlanes();
-					bone->m_worldContactSeen = false;
+					bone->m_contact->clearPlanes();
+					bone->m_contact->seen = false;
 					if (bone->m_worldContactEnabled && !bone->m_rig.isStaticOrKinematicObject()) {
 						distant.push_back(bone);
 					}
 					continue;
 				}
-				if (!bone->m_worldContactSeen) {
-					bone->m_worldContactPrevious = position;
-					bone->m_worldContactSeen = true;
+				if (!bone->m_contact->seen) {
+					bone->m_contact->previous = position;
+					bone->m_contact->seen = true;
 					continue;
 				}
 				if (!bone->m_worldContactEnabled) {
-					bone->clearWorldPlanes();
-					bone->m_worldContactPrevious = position;
+					bone->m_contact->clearPlanes();
+					bone->m_contact->previous = position;
 					continue;
 				}
 				if (bone->m_rig.isStaticOrKinematicObject()) {
-					bone->m_worldContactPrevious = position;
+					bone->m_contact->previous = position;
 					continue;
 				}
-				const bool moved = (position - bone->m_worldContactPrevious).length2() >= kMinMotion * kMinMotion;
+				const bool moved = (position - bone->m_contact->previous).length2() >= kMinMotion * kMinMotion;
 				(moved ? moving : idle).push_back(bone);
 			}
 

@@ -286,8 +286,8 @@ namespace hdt
 	{
 		if (auto* b = bone(index)) {
 			b->m_worldContactEnabled = enabled;
-			if (!enabled) {
-				b->clearWorldPlanes();
+			if (!enabled && b->m_contact) {
+				b->m_contact->clearPlanes();
 			}
 		}
 	}
@@ -364,7 +364,7 @@ namespace hdt
 		if (!b) {
 			return false;
 		}
-		out = m_simulated ? fromBt(b->m_windForce) : Vec3{};
+		out = m_simulated && !b->m_rig.isStaticOrKinematicObject() ? fromBt(b->m_windForce) : Vec3{};
 		return true;
 	}
 

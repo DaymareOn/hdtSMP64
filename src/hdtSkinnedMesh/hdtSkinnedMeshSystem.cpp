@@ -124,13 +124,13 @@ namespace hdt
 			float margin = bone.m_worldContactMargin;
 			const btVector3 position = body.getWorldTransform().getOrigin() + frameOffset;
 			btVector3 slide(0, 0, 0);
-			if (bone.m_worldContactRestKnown) {
-				const float restClearance = plane.normal.dot(bone.m_worldContactRest - plane.point);
+			if (bone.m_contact->restKnown) {
+				const float restClearance = plane.normal.dot(bone.m_contact->rest - plane.point);
 				if (end && restClearance < 0.0f) {
 					return false;
 				}
 				if (maySlide) {
-					slide = slideToHang(position, bone.m_worldContactRest, plane.normal, margin, restClearance, timeStep);
+					slide = slideToHang(position, bone.m_contact->rest, plane.normal, margin, restClearance, timeStep);
 				}
 				margin = std::min(margin, restClearance);
 			}
@@ -152,8 +152,8 @@ namespace hdt
 				continue;
 			}
 			for (int pass = 0; pass < kPlanePasses; ++pass) {
-				bool moved = project(*bone, bone->m_worldPlane, pass == 0);
-				for (const auto& plane : bone->m_worldExtraPlanes) {
+				bool moved = project(*bone, bone->m_contact->plane, pass == 0);
+				for (const auto& plane : bone->m_contact->extraPlanes) {
 					moved |= project(*bone, plane, pass == 0);
 				}
 				if (!moved) {
@@ -179,8 +179,8 @@ namespace hdt
 			}
 			const btVector3 point = bodyA.getWorldTransform().getOrigin() * weightA + bodyB.getWorldTransform().getOrigin() * weightB + frameOffset;
 			float margin = std::min(segment.boneA->m_worldContactMargin, segment.boneB->m_worldContactMargin);
-			if (segment.boneA->m_worldContactRestKnown && segment.boneB->m_worldContactRestKnown) {
-				const btVector3 restPoint = segment.boneA->m_worldContactRest * weightA + segment.boneB->m_worldContactRest * weightB;
+			if (segment.boneA->m_contact->restKnown && segment.boneB->m_contact->restKnown) {
+				const btVector3 restPoint = segment.boneA->m_contact->rest * weightA + segment.boneB->m_contact->rest * weightB;
 				margin = std::min(margin, plane.normal.dot(restPoint - plane.point));
 			}
 			const float penetration = margin - plane.normal.dot(point - plane.point);
@@ -199,7 +199,7 @@ namespace hdt
 		for (auto* bone : m_contactBones) {
 			for (int pass = 0; bone->m_worldContactEnabled && pass < kPlanePasses; ++pass) {
 				bool moved = false;
-				for (const auto& plane : bone->m_worldBackstops) {
+				for (const auto& plane : bone->m_contact->backstops) {
 					moved |= project(*bone, plane, pass == 0);
 				}
 				if (!moved) {
@@ -223,14 +223,18 @@ namespace hdt
 		std::copy_if(m_springs.begin(), m_springs.end(), std::back_inserter(m_hardSprings),
 			[](const StiffSpringConstraint* spring) { return spring->m_hardLimit; });
 		for (auto& bone : m_bones) {
-			bone->forgetWorldRest();
+			if (bone->m_contact) {
+				bone->m_contact->forgetRest();
+			}
 		}
 	}
 
 	void SkinnedMeshSystem::resetWorldContacts()
 	{
 		for (auto& bone : m_bones) {
-			bone->resetWorldContact();
+			if (bone->m_contact) {
+				bone->m_contact->reset();
+			}
 		}
 		for (auto& segment : m_contactSegments) {
 			segment.plane.valid = false;
