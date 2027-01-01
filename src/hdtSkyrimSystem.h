@@ -50,6 +50,7 @@ namespace hdt
 			float restLength = 0.0f;
 		};
 		std::vector<GripBone> m_gripBones;
+		SkyrimBone* m_groundBone = nullptr;
 		float m_windFactor = 1.f;  // wind factor for the system (i.e., full actor/skeleton) (calculated based off obstructions)
 
 		// angular velocity damper
@@ -58,6 +59,9 @@ namespace hdt
 	protected:
 		// PC root rotation damper (m_resetPc / clampRotations / unclampedResets).
 		virtual float dampRootRotation(float timeStep);
+
+	private:
+		void keepGroundOnFloor();
 	};
 
 	// Player skeleton: while a mod declares the body camera-driven

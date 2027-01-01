@@ -184,6 +184,13 @@ namespace hdt
 			return outward.dot(normal) < -kSamePlaneDot * outward.length();
 		}
 
+		RE::bhkWorld* playerWorld()
+		{
+			const auto* player = RE::PlayerCharacter::GetSingleton();
+			const auto* cell = player ? player->GetParentCell() : nullptr;
+			return cell ? cell->GetbhkWorld() : nullptr;
+		}
+
 		bool castSolid(RE::bhkWorld& world, const btVector3& from, const btVector3& to, VisibilityCache& visibility, int& picks, Hit& out)
 		{
 			if (picks <= 0) {
@@ -736,6 +743,18 @@ namespace hdt
 		}
 	}
 
+	std::optional<float> WorldContactSampler::floorBelow(const btVector3& from, float reach)
+	{
+		auto* world = playerWorld();
+		VisibilityCache visibility;
+		int picks = 1;
+		Hit hit;
+		if (!world || !castSolid(*world, from, from - btVector3(0, 0, reach), visibility, picks, hit) || hit.leaving) {
+			return std::nullopt;
+		}
+		return hit.point.z();
+	}
+
 	void WorldContactSampler::update(float timeStep, const std::vector<RE::BSTSmartPointer<SkinnedMeshSystem>>& systems)
 	{
 		static VisibilityCache visibility;
@@ -752,8 +771,7 @@ namespace hdt
 		}
 
 		const auto* player = RE::PlayerCharacter::GetSingleton();
-		const auto* cell = player ? player->GetParentCell() : nullptr;
-		auto* world = cell ? cell->GetbhkWorld() : nullptr;
+		auto* world = playerWorld();
 		if (!world) {
 			reset(systems);
 			return;

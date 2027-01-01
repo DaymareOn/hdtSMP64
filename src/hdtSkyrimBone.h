@@ -3,6 +3,8 @@
 #include "hdtConvertNi.h"
 #include "hdtSkinnedMesh/hdtSkinnedMeshBone.h"
 
+#include <optional>
+
 namespace hdt
 {
 	class SkyrimBone : public SkinnedMeshBone
@@ -20,6 +22,7 @@ namespace hdt
 		RE::NiPointer<RE::NiNode> m_node;
 		RE::NiPointer<RE::NiNode> m_skeleton;
 		RE::NiPointer<RE::NiAVObject> m_pinTarget;
+		std::optional<btTransform> m_floor;
 
 	private:
 		btQsTransform readNode();
