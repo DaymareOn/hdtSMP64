@@ -6,11 +6,11 @@ vcpkg_from_github(
 	OUT_SOURCE_PATH
 	SOURCE_PATH
 	REPO
-	bulletphysics/bullet3
+	bulletphysics/bullet3-legacy
 	REF
 	"${VERSION}"
 	SHA512
-	7086e5fcf69635801bb311261173cb8d173b712ca1bd78be03df48fad884674e85512861190e45a1a62d5627aaad65cde08c175c44a3be9afa410d3dfd5358d4
+	e8d27e3cb6b92cd572ef880024d65157fccce8fb32c9e7f6d12340a5093f440bd6b3d7912492ea233b4a96e7a8ca4e58b5497aa193ae83f8620398fbd5c8f1de
 	HEAD_REF
 	master
 	PATCHES
