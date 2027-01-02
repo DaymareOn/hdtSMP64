@@ -893,13 +893,33 @@ namespace hdt
 			if (dstChild) {
 				doSkeletonMerge(dstChild, srcChild, prefix, map, dstRoot, renameSource);
 			} else {
-				dst->AttachChild(cloneNodeTree(srcChild, prefix, map, renameSource), false);
+				mergeMissingNode(dst, srcChild, prefix, map, dstRoot, renameSource);
 			}
 		}
 	}
 
-	RE::NiNode* ActorManager::Skeleton::cloneNodeTree(RE::NiNode* src, std::string_view prefix, std::unordered_map<RE::BSFixedString, RE::BSFixedString>& map, bool renameSource)
+	void ActorManager::Skeleton::mergeMissingNode(RE::NiNode* dst, RE::NiNode* src, std::string_view prefix, std::unordered_map<RE::BSFixedString, RE::BSFixedString>& map, RE::NiNode* dstRoot, bool renameSource)
 	{
+		struct KnownNode
+		{
+			RE::NiNode* real;
+			RE::NiNode* duplicate;
+		};
+		const auto findKnownNodes = [dstRoot](auto& self, RE::NiNode* root, std::vector<KnownNode>& known) -> void {
+			for (auto& entry : root->GetChildren()) {
+				auto child = castNiNode(entry.get());
+				if (!child)
+					continue;
+				if (auto real = child->name.size() ? findNode(dstRoot, child->name) : nullptr)
+					known.push_back({ real, child });
+				else
+					self(self, child, known);
+			}
+		};
+
+		std::vector<KnownNode> knownInSource;
+		findKnownNodes(findKnownNodes, src, knownInSource);
+
 		//
 		RE::NiCloningProcess c;
 
@@ -911,17 +931,27 @@ namespace hdt
 		auto ret = static_cast<RE::NiNode*>(src->CreateClone(c));
 		src->ProcessClone(c);
 
+		std::vector<KnownNode> knownInClone;
+		findKnownNodes(findKnownNodes, ret, knownInClone);
+		for (auto& known : knownInClone) {
+			RE::NiPointer<RE::NiAVObject> detached;
+			known.duplicate->parent->DetachChild(known.duplicate, detached);
+		}
+
 		// Renaming the source tree for Head parts corrupts the shared npcFaceGeomNode cache,
 		// so only rename the source for armor merges where the source is a per-attachment tree
 		if (renameSource) {
-			renameTree(src, prefix, map);
+			renameTree(src, prefix, map, dstRoot);
 		}
-		renameTree(ret, prefix, map);
+		renameTree(ret, prefix, map, dstRoot);
+		dst->AttachChild(ret, false);
 
-		return ret;
+		for (auto& known : knownInSource) {
+			doSkeletonMerge(known.real, known.duplicate, prefix, map, dstRoot, renameSource);
+		}
 	}
 
-	void ActorManager::Skeleton::renameTree(RE::NiNode* root, std::string_view prefix, std::unordered_map<RE::BSFixedString, RE::BSFixedString>& map)
+	void ActorManager::Skeleton::renameTree(RE::NiNode* root, std::string_view prefix, std::unordered_map<RE::BSFixedString, RE::BSFixedString>& map, RE::NiNode* dstRoot)
 	{
 		if (root->name.size()) {
 			std::string newName{ prefix };
@@ -936,8 +966,8 @@ namespace hdt
 		auto& children = root->GetChildren();
 		for (uint16_t i = 0; i < children.size(); ++i) {
 			auto child = castNiNode(children[static_cast<std::uint16_t>(i)].get());
-			if (child) {
-				renameTree(child, prefix, map);
+			if (child && !findNode(dstRoot, child->name)) {
+				renameTree(child, prefix, map, dstRoot);
 			}
 		}
 	}
