@@ -99,6 +99,12 @@ namespace hdt
 	{
 		if (m_groundBone && timeStep > RESET_PHYSICS) {
 			keepGroundOnFloor();
+			if (std::exchange(m_placeGround, false)) {
+				m_groundBone->readTransform(RESET_PHYSICS);
+			}
+		} else if (m_groundBone) {
+			m_groundBone->m_floor.reset();
+			m_placeGround = true;
 		}
 
 		auto newRoot = m_skeleton.get();
@@ -505,6 +511,8 @@ namespace hdt
 			return nullptr;
 		}
 
+		applyRootFiltersToGround();
+
 		m_mesh->m_skeleton = hdt::make_nismart(m_skeleton);
 		m_mesh->m_shapeRefs.swap(m_shapeRefs);
 		std::sort(m_mesh->m_bones.begin(), m_mesh->m_bones.end(), [](const auto& a, const auto& b) {
@@ -519,6 +527,21 @@ namespace hdt
 		}
 
 		return m_mesh->valid() ? m_mesh : nullptr;
+	}
+
+	void SkyrimSystemCreator::applyRootFiltersToGround()
+	{
+		auto* root = findBoneFromIndex(kNpcRootNodeName);
+		if (!root || !m_mesh->m_groundBone) {
+			return;
+		}
+		for (auto& body : m_mesh->m_meshes) {
+			for (auto* bones : { &body->m_canCollideWithBones, &body->m_noCollideWithBones }) {
+				if (bones->contains(root)) {
+					bones->insert(m_mesh->m_groundBone);
+				}
+			}
+		}
 	}
 
 	RE::BSTSmartPointer<ConstraintGroup> SkyrimSystemCreator::readConstraintGroup()
@@ -880,6 +903,9 @@ namespace hdt
 				auto bone = static_cast<SkinnedMeshBone*>(isGroundBone ? m_mesh->m_groundBone : findBoneFromIndex(boneName));
 				if (!bone) {
 					auto defaultBoneInfo = getBoneTemplate("");
+					if (isGroundBone) {
+						defaultBoneInfo.m_mass = 0.0f;
+					}
 					auto newBone = new SkyrimBone(boneName, node->AsNode(), this->m_skeleton, defaultBoneInfo);
 					applyBoneSettings(*newBone, defaultBoneInfo);
 					m_mesh->m_bones.push_back(hdt::make_smart(newBone));

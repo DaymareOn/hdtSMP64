@@ -62,6 +62,8 @@ namespace hdt
 
 	private:
 		void keepGroundOnFloor();
+
+		bool m_placeGround = true;
 	};
 
 	// Player skeleton: while a mod declares the body camera-driven
@@ -254,6 +256,7 @@ namespace hdt
 		const StiffSpringConstraintTemplate& getStiffSpringConstraintTemplate(const RE::BSFixedString& name);
 		const ConeTwistConstraintTemplate& getConeTwistConstraintTemplate(const RE::BSFixedString& name);
 
+		void applyRootFiltersToGround();
 		static void applyBoneSettings(SkyrimBone& bone, const BoneTemplate& boneTemplate);
 		SkyrimBone* createBoneFromNodeName(const RE::BSFixedString& bodyName, const RE::BSFixedString& templateName = "", const bool readTemplate = false);
 		void readOrUpdateBone();

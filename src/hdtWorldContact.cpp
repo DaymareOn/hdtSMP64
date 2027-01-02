@@ -56,6 +56,8 @@ namespace hdt
 		constexpr float kBackstopQuickRetry = 2.0f;
 		constexpr float kBackstopSlowRetry = 10.0f;
 		constexpr float kPinMoved = 1.0f;
+		constexpr int kFloorPicks = 4;
+		constexpr float kPastSurface = 0.5f;
 
 		bool isSolidLayer(RE::COL_LAYER layer)
 		{
@@ -746,13 +748,21 @@ namespace hdt
 	std::optional<float> WorldContactSampler::floorBelow(const btVector3& from, float reach)
 	{
 		auto* world = playerWorld();
-		VisibilityCache visibility;
-		int picks = 1;
-		Hit hit;
-		if (!world || !castSolid(*world, from, from - btVector3(0, 0, reach), visibility, picks, hit) || hit.leaving) {
+		if (!world) {
 			return std::nullopt;
 		}
-		return hit.point.z();
+		VisibilityCache visibility;
+		int picks = kFloorPicks;
+		Hit hit;
+		btVector3 start = from;
+		const btVector3 end = from - btVector3(0, 0, reach);
+		while (start.z() > end.z() && castSolid(*world, start, end, visibility, picks, hit)) {
+			if (!hit.leaving) {
+				return hit.point.z();
+			}
+			start = hit.point - btVector3(0, 0, kPastSurface);
+		}
+		return std::nullopt;
 	}
 
 	void WorldContactSampler::update(float timeStep, const std::vector<RE::BSTSmartPointer<SkinnedMeshSystem>>& systems)
