@@ -7,6 +7,7 @@
 #include "PluginInterfaceImpl.h"
 #include "XmlReader.h"
 #include "hdtSkyrimPhysicsWorld.h"
+#include "hdtWorldContact.h"
 
 #include <atomic>
 
@@ -96,6 +97,16 @@ namespace hdt
 
 	float SkyrimSystem::prepareForRead(float timeStep)
 	{
+		if (m_groundBone && timeStep > RESET_PHYSICS) {
+			keepGroundOnFloor();
+			if (std::exchange(m_placeGround, false)) {
+				m_groundBone->readTransform(RESET_PHYSICS);
+			}
+		} else if (m_groundBone) {
+			m_groundBone->m_floor.reset();
+			m_placeGround = true;
+		}
+
 		auto newRoot = m_skeleton.get();
 		while (newRoot->parent) {
 			newRoot = newRoot->parent;
@@ -122,6 +133,34 @@ namespace hdt
 
 		m_oldRoot = hdt::make_nismart(newRoot);
 		return timeStep;
+	}
+
+	// The game moves the root to the hips of a limp body; other bones follow it there, but the ground must not.
+	void SkyrimSystem::keepGroundOnFloor()
+	{
+		constexpr float kCastAbove = 10.0f;
+		constexpr float kCastReach = 500.0f;
+		constexpr float kUprightDot = 0.9f;
+
+		const auto* owner = m_skeleton->GetUserData();
+		const auto* actor = owner ? owner->As<RE::Actor>() : nullptr;
+		const bool limp = actor && (actor->IsDead() || actor->AsActorState()->GetKnockState() != RE::KNOCK_STATE_ENUM::kNormal);
+		auto& floor = m_groundBone->m_floor;
+		if (!limp) {
+			floor.reset();
+			return;
+		}
+
+		const btVector3 root = convertNi(m_groundBone->m_node->world.translate);
+		if (!std::isfinite(root.length2())) {
+			return;
+		}
+		if (!floor) {
+			const btMatrix3x3 basis(m_groundBone->m_currentTransform.getBasis());
+			floor.emplace(basis[2].z() > kUprightDot ? basis : btMatrix3x3::getIdentity());
+		}
+		const auto height = WorldContactSampler::floorBelow(root + btVector3(0, 0, kCastAbove), kCastReach);
+		floor->setOrigin(btVector3(root.x(), root.y(), height.value_or(root.z() - kCastReach)));
 	}
 
 	float SkyrimSystem::dampRootRotation(float timeStep)
@@ -216,6 +255,9 @@ namespace hdt
 				delta.setOrigin(m_localSpacePosition - basis * m_localSpacePosition + deltaPosition);
 
 				for (auto& bone : m_bones) {
+					if (bone.get() == m_groundBone && m_groundBone->m_floor) {
+						continue;
+					}
 					auto& rig = bone->m_rig;
 					rig.setWorldTransform(delta * rig.getWorldTransform());
 					rig.setInterpolationWorldTransform(delta * rig.getInterpolationWorldTransform());
@@ -469,6 +511,8 @@ namespace hdt
 			return nullptr;
 		}
 
+		applyRootFiltersToGround();
+
 		m_mesh->m_skeleton = hdt::make_nismart(m_skeleton);
 		m_mesh->m_shapeRefs.swap(m_shapeRefs);
 		std::sort(m_mesh->m_bones.begin(), m_mesh->m_bones.end(), [](const auto& a, const auto& b) {
@@ -483,6 +527,21 @@ namespace hdt
 		}
 
 		return m_mesh->valid() ? m_mesh : nullptr;
+	}
+
+	void SkyrimSystemCreator::applyRootFiltersToGround()
+	{
+		auto* root = findBoneFromIndex(kNpcRootNodeName);
+		if (!root || !m_mesh->m_groundBone) {
+			return;
+		}
+		for (auto& body : m_mesh->m_meshes) {
+			for (auto* bones : { &body->m_canCollideWithBones, &body->m_noCollideWithBones }) {
+				if (bones->contains(root)) {
+					bones->insert(m_mesh->m_groundBone);
+				}
+			}
+		}
 	}
 
 	RE::BSTSmartPointer<ConstraintGroup> SkyrimSystemCreator::readConstraintGroup()
@@ -840,13 +899,21 @@ namespace hdt
 				const auto& boneBound = skinData->GetBoneDataBound(boneIdx);
 				auto boundingSphere = BoundingSphere(convertNi(boneBound.center), boneBound.radius);
 				const RE::BSFixedString& boneName = node->name;
-				auto bone = static_cast<SkinnedMeshBone*>(findBoneFromIndex(boneName));
+				const bool isGroundBone = name == kGroundShapeName && boneName == kNpcRootNodeName;
+				auto bone = static_cast<SkinnedMeshBone*>(isGroundBone ? m_mesh->m_groundBone : findBoneFromIndex(boneName));
 				if (!bone) {
 					auto defaultBoneInfo = getBoneTemplate("");
+					if (isGroundBone) {
+						defaultBoneInfo.m_mass = 0.0f;
+					}
 					auto newBone = new SkyrimBone(boneName, node->AsNode(), this->m_skeleton, defaultBoneInfo);
 					applyBoneSettings(*newBone, defaultBoneInfo);
 					m_mesh->m_bones.push_back(hdt::make_smart(newBone));
-					indexBone(newBone);
+					if (isGroundBone) {
+						m_mesh->m_groundBone = newBone;
+					} else {
+						indexBone(newBone);
+					}
 					bone = newBone;
 					logger::info("Created bone {} added to body {}, created without default values", boneName.c_str(), name);
 				}

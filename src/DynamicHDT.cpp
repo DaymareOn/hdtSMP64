@@ -47,11 +47,11 @@ bool _match_name(const RE::BSFixedString& a, const RE::BSFixedString& b)
 void hdt::util::transferCurrentPosesBetweenSystems(hdt::SkyrimSystem* src, hdt::SkyrimSystem* dst)
 {
 	for (auto& b1 : src->getBones()) {
-		if (!b1) {
+		if (!b1 || b1.get() == src->m_groundBone) {
 			continue;
 		}
 		for (auto& b2 : dst->getBones()) {
-			if (!b2) {
+			if (!b2 || b2.get() == dst->m_groundBone) {
 				continue;
 			}
 

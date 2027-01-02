@@ -50,6 +50,7 @@ namespace hdt
 			float restLength = 0.0f;
 		};
 		std::vector<GripBone> m_gripBones;
+		SkyrimBone* m_groundBone = nullptr;
 		float m_windFactor = 1.f;  // wind factor for the system (i.e., full actor/skeleton) (calculated based off obstructions)
 
 		// angular velocity damper
@@ -58,6 +59,11 @@ namespace hdt
 	protected:
 		// PC root rotation damper (m_resetPc / clampRotations / unclampedResets).
 		virtual float dampRootRotation(float timeStep);
+
+	private:
+		void keepGroundOnFloor();
+
+		bool m_placeGround = true;
 	};
 
 	// Player skeleton: while a mod declares the body camera-driven
@@ -250,6 +256,7 @@ namespace hdt
 		const StiffSpringConstraintTemplate& getStiffSpringConstraintTemplate(const RE::BSFixedString& name);
 		const ConeTwistConstraintTemplate& getConeTwistConstraintTemplate(const RE::BSFixedString& name);
 
+		void applyRootFiltersToGround();
 		static void applyBoneSettings(SkyrimBone& bone, const BoneTemplate& boneTemplate);
 		SkyrimBone* createBoneFromNodeName(const RE::BSFixedString& bodyName, const RE::BSFixedString& templateName = "", const bool readTemplate = false);
 		void readOrUpdateBone();

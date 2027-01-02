@@ -29,6 +29,10 @@ namespace hdt
 			transform.setBasis(convertNi(m_pinTarget->world.rotate));
 			transform.setOrigin(convertNi(m_pinTarget->world.translate));
 		}
+		if (m_floor) {
+			transform.setBasis(m_floor->getBasis());
+			transform.setOrigin(m_floor->getOrigin());
+		}
 		const float scale = transform.getScale();
 		const bool placed = std::isfinite(transform.getOrigin().length2()) && std::isfinite(transform.getBasis().length2());
 		const bool scaled = std::isfinite(scale) && scale > kMinScale;

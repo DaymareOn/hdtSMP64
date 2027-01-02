@@ -56,6 +56,8 @@ namespace hdt
 		constexpr float kBackstopQuickRetry = 2.0f;
 		constexpr float kBackstopSlowRetry = 10.0f;
 		constexpr float kPinMoved = 1.0f;
+		constexpr int kFloorPicks = 4;
+		constexpr float kPastSurface = 0.5f;
 
 		bool isSolidLayer(RE::COL_LAYER layer)
 		{
@@ -182,6 +184,13 @@ namespace hdt
 			const auto& rotation = entity->motion.motionState.transform.rotation;
 			const btVector3 outward = toBtDirection(rotation.col0) * local.x() + toBtDirection(rotation.col1) * local.y() + toBtDirection(rotation.col2) * local.z();
 			return outward.dot(normal) < -kSamePlaneDot * outward.length();
+		}
+
+		RE::bhkWorld* playerWorld()
+		{
+			const auto* player = RE::PlayerCharacter::GetSingleton();
+			const auto* cell = player ? player->GetParentCell() : nullptr;
+			return cell ? cell->GetbhkWorld() : nullptr;
 		}
 
 		bool castSolid(RE::bhkWorld& world, const btVector3& from, const btVector3& to, VisibilityCache& visibility, int& picks, Hit& out)
@@ -736,6 +745,26 @@ namespace hdt
 		}
 	}
 
+	std::optional<float> WorldContactSampler::floorBelow(const btVector3& from, float reach)
+	{
+		auto* world = playerWorld();
+		if (!world) {
+			return std::nullopt;
+		}
+		VisibilityCache visibility;
+		int picks = kFloorPicks;
+		Hit hit;
+		btVector3 start = from;
+		const btVector3 end = from - btVector3(0, 0, reach);
+		while (start.z() > end.z() && castSolid(*world, start, end, visibility, picks, hit)) {
+			if (!hit.leaving) {
+				return hit.point.z();
+			}
+			start = hit.point - btVector3(0, 0, kPastSurface);
+		}
+		return std::nullopt;
+	}
+
 	void WorldContactSampler::update(float timeStep, const std::vector<RE::BSTSmartPointer<SkinnedMeshSystem>>& systems)
 	{
 		static VisibilityCache visibility;
@@ -752,8 +781,7 @@ namespace hdt
 		}
 
 		const auto* player = RE::PlayerCharacter::GetSingleton();
-		const auto* cell = player ? player->GetParentCell() : nullptr;
-		auto* world = cell ? cell->GetbhkWorld() : nullptr;
+		auto* world = playerWorld();
 		if (!world) {
 			reset(systems);
 			return;
